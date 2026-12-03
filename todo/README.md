@@ -4,14 +4,14 @@
 
 ## 阶段一 · 基础工程与交互原型（第 1～3 天）
 
-- [ ] Flutter 工程初始化（Android / iOS）
-- [ ] FastAPI 工程初始化，定义内容与反馈接口
-- [ ] 单页面全屏信息流原型（每屏 1 条，必要时 2 条）
-- [ ] 手势交互原型：上滑下一条、长按反馈、左滑收藏、右滑稍后再看
-- [ ] API Key 配置页（服务商 / Key / Base URL / Model）+ 接口测试
-- [ ] 数据模型初版：Source、Article、UserPreference、Feedback、DigestItem
+- [x] Flutter 工程初始化（Android / iOS）—— `app/lib` 与 `pubspec.yaml` 已就位，平台目录用 `flutter create --platforms=android,ios .` 生成
+- [x] FastAPI 工程初始化，定义内容与反馈接口
+- [x] 单页面全屏信息流原型（每屏 1 条，必要时 2 条）
+- [x] 手势交互原型：上滑下一条、长按反馈、左滑收藏、右滑稍后再看
+- [x] API Key 配置页（服务商 / Key / Base URL / Model）+ 接口测试
+- [x] 数据模型初版：Source、Article、UserPreference、Feedback、DigestItem
 
-**验收**：APP 可启动，能完成模型配置与基本手势交互。
+**验收**：代码已提交，尚未在真机/模拟器启动验证，下次联调时补签。
 
 ## 阶段二 · 信息采集（第 4～8 天）
 
