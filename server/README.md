@@ -86,7 +86,7 @@ Key 只在单次请求内存中使用，不落库、不写日志、不进埋点�
 - `app/services/llm.py` OpenAI 兼容调用与错误归类
 - `app/services/prompt.py` 信息抽取提示词（约束只输出结构化字段）
 - `app/services/reliability.py` 基于来源与证据的可靠性分级
-- `app/services/recommend.py` 候选筛选 → 模型抽取 → 校验回填 → 叫本地排序 → 落库
+- `app/services/recommend.py` 候选筛选 → 模型抽取 → 校验回填 → 本地排序 → 落库
 - `app/services/compose.py` 本地摘要、分类、推荐理由、排版与分屏
 - `app/services/{dedup,extract,collect}.py` URL 归一化、正文提取、采集流水
 
