@@ -210,7 +210,7 @@ class _FeedScreenState extends State<FeedScreen> {
               _pageEnteredAt = DateTime.now();
             });
           },
-          itemBuilder: (context, i) => _buildPage(_pages[i]),
+          itemBuilder: (context, i) => _buildPage(i),
         ),
         if (_refreshing)
           const Positioned(
@@ -258,24 +258,38 @@ class _FeedScreenState extends State<FeedScreen> {
     );
   }
 
+  /// 序号按整批内容的顺序连续排，翻页不重置。
+  int _startIndex(int pageIndex) {
+    var n = 0;
+    for (var i = 0; i < pageIndex; i++) {
+      n += _pages[i].length;
+    }
+    return n;
+  }
+
   /// 一屏可能有 1 条（整屏）或 2 条（两条紧凑内容）。
-  Widget _buildPage(List<DigestItem> items) {
+  Widget _buildPage(int pageIndex) {
+    final items = _pages[pageIndex];
+    final start = _startIndex(pageIndex);
     if (items.length == 1) {
       final item = items.first;
-      return _withGestures(item, ArticleCard(item: item, compact: item.isCompact, onTap: () => _openArticle(item)));
+      return _withGestures(
+        item,
+        ArticleCard(item: item, compact: item.isCompact, ordinal: start + 1, onTap: () => _openArticle(item)),
+      );
     }
     return Column(
       children: [
         for (var i = 0; i < items.length; i++) ...[
           if (i > 0)
             const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 24),
-              child: Divider(height: 1, thickness: 0.6, color: Color(0xFFE9E9E6)),
+              padding: EdgeInsets.symmetric(horizontal: 28),
+              child: Divider(height: 1, thickness: 0.6, color: Color(0xFFE7E4DE)),
             ),
           Expanded(
             child: _withGestures(
               items[i],
-              ArticleCard(item: items[i], compact: true, onTap: () => _openArticle(items[i])),
+              ArticleCard(item: items[i], compact: true, ordinal: start + i + 1, onTap: () => _openArticle(items[i])),
             ),
           ),
         ],
