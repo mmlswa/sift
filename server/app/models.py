@@ -81,7 +81,11 @@ class UserProfile(Base):
 
 
 class DigestItem(Base):
-    """个性化展示结果：一次生成的单条信息流内容。"""
+    """个性化展示结果：一次生成的单条信息流内容。
+
+    personalized_title / keywords 来自模型抽取，summary / recommendation_reason
+    与 layout 由本地算法生成（services/compose.py）。
+    """
 
     __tablename__ = "digest_items"
 
@@ -93,6 +97,9 @@ class DigestItem(Base):
     relevance_score: Mapped[float] = mapped_column(Float, default=0.0)
     reliability_level: Mapped[str] = mapped_column(String(32), default="pending")
     evidence_links: Mapped[list] = mapped_column(JSON, default=list)
+    keywords: Mapped[list] = mapped_column(JSON, default=list)
+    # full / compact，由本地排版决定
+    layout: Mapped[str] = mapped_column(String(16), default="full")
     generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
     article: Mapped[Article] = relationship(back_populates="digests")

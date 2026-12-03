@@ -65,6 +65,9 @@ class DigestOut(BaseModel):
     relevance_score: float
     reliability_level: ReliabilityLevel
     evidence_links: list[str] = Field(default_factory=list)
+    keywords: list[str] = Field(default_factory=list)
+    # full=整屏一条，compact=可两屏合一的短内容
+    layout: Literal["full", "compact"] = "full"
     generated_at: datetime
 
     # 平铺的文章信息，避免客户端二次请求
@@ -78,6 +81,8 @@ class DigestOut(BaseModel):
 
 class FeedResponse(BaseModel):
     items: list[DigestOut]
+    # 本地排版结果：每一屏放哪些 article_id
+    pages: list[list[str]] = Field(default_factory=list)
     cached: bool = True
     generated_at: datetime | None = None
 
