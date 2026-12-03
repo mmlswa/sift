@@ -50,7 +50,7 @@ class _FeedScreenState extends State<FeedScreen> {
 
   Future<void> _loadCached() async {
     try {
-      final batch = await _api.fetchFeed(limit: 10);
+      final batch = await _api.fetchFeed(limit: 20);
       if (!mounted) return;
       setState(() {
         _applyBatch(batch);
@@ -75,7 +75,7 @@ class _FeedScreenState extends State<FeedScreen> {
       if (!silent) _error = null;
     });
     try {
-      final batch = await _api.refreshFeed(widget.config, limit: 10);
+      final batch = await _api.refreshFeed(widget.config, limit: 20);
       if (!mounted) return;
       setState(() {
         _applyBatch(batch);
