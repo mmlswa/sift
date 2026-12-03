@@ -8,13 +8,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 SOURCE_BASELINE = {
-    "high": 0.55,
-    "medium": 0.4,
+    "high": 0.60,
+    "medium": 0.42,
     "pending": 0.25,
 }
 
-LEVEL_HIGH = 0.8
-LEVEL_MEDIUM = 0.55
+# 分档门槛：高可信必须靠原始证据或交叉验证顶上去，
+# 不能仅凭“知名媒体”三个字自动获得。
+LEVEL_HIGH = 0.75
+LEVEL_MEDIUM = 0.45
 
 
 @dataclass(slots=True)

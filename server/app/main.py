@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import feed, feedback, models_test, profile, sources
+from .api import articles, feed, feedback, models_test, profile, sources
 from .db import Base, engine
 
 
@@ -13,7 +13,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Sift API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Sift API", version="0.2.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -22,6 +22,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(articles.router)
 app.include_router(feed.router)
 app.include_router(feedback.router)
 app.include_router(profile.router)
