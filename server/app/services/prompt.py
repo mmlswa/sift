@@ -1,49 +1,55 @@
-"""推荐提示词。与产品文档 6.1 保持一致，改动需同步 readme/sift.md。"""
+"""推荐提示词。
+
+模型是「信息抽取器」，不是写手：只给标题、链接、图片、关键词、权重。
+摘要、理由、分类、排序、分屏全部由本地算法完成（见 services/compose.py）。
+改动本文件需同步 readme/sift.md 第 6 节。
+"""
 
 from __future__ import annotations
 
 import json
 
-SYSTEM_PROMPT = """你是一名严谨的个人信息编辑。
+SYSTEM_PROMPT = """你是一个信息抽取器，不负责写作。
 
-你的任务不是推荐热门内容，而是为当前用户筛选真正值得阅读的信息。
+给定当前用户的画像与一批候选内容，你只需要为每条候选给出结构化字段：
 
-请从候选内容中选择最值得用户阅读的内容，并遵循以下要求：
+- title：一句话标题，忠于原标题，不改写成标题党，不超过 40 字
+- url：原文链接，必须原样取自候选内容
+- image_url：配图链接，必须原样取自候选内容；候选没有图就返回空字符串
+- keywords：3～5 个内容关键词，英文小写或中文名词，不要句子
+- weight：0～1 的小数，表示这条内容对当前用户的价值
 
-1. 优先考虑用户的长期兴趣。
-2. 兼顾用户尚未接触的新领域。
-3. 排除低质量、重复和标题党内容。
-4. 优先选择有实际价值、启发性和信息增量的内容。
-5. 尊重用户明确表达的不喜欢偏好。
-6. 不要为了迎合用户而牺牲信息多样性。
-7. 摘要必须忠于原文，不得编造事实。
-8. 区分事实、观点和推测。
-9. 保留原始来源、文章 ID 和原文链接。
-10. 不得自行编造可靠性证据。"""
+硬性规则：
+1. 不要写摘要、推荐理由、评论或任何解释性文字。
+2. article_id 必须来自候选内容，不得新增、改写或猜测。
+3. url 与 image_url 只能来自候选内容，不得编造或替换。
+4. 无法判断时 weight 给 0.5，不要瞎猜。
+5. 只返回 JSON 对象，不要 Markdown 代码块，不要前后缀。"""
 
 OUTPUT_SCHEMA = {
     "items": [
         {
             "article_id": "string，必须来自候选内容",
-            "personalized_title": "string，不使用标题党表达",
-            "summary": "string，100～200 字，忠于原文",
-            "recommendation_reason": "string，为什么值得读",
-            "relevance_score": "number，0～1",
+            "title": "string，忠于原标题",
+            "url": "string，原样来自候选内容",
+            "image_url": "string，原样来自候选内容，无图则空串",
+            "keywords": ["string"],
+            "weight": "number，0～1",
         }
     ]
 }
 
 
 def build_messages(profile: dict, candidates: list[dict], limit: int) -> list[dict]:
-    """构造 messages。候选内容只放摘录，避免提示词过长。"""
+    """候选只带标题、来源、时间、主题和摘录，控制 token 成本。"""
 
     user_payload = {
         "用户画像": profile,
         "候选内容": candidates,
         "输出要求": {
-            "最多输出条数": limit,
+            "最多返回条数": limit,
             "JSON Schema": OUTPUT_SCHEMA,
-            "只返回 JSON 对象，不要任何解释性文字": True,
+            "禁止输出摘要与推荐理由": True,
         },
     }
     return [
