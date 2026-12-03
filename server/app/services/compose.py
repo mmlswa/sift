@@ -11,6 +11,17 @@ from dataclasses import dataclass
 
 COMPACT_SUMMARY_LIMIT = 110
 
+# 分类只用于展示，主题名太长会挤掉标题，这里给短标签。
+TOPIC_LABELS = {
+    "artificial_intelligence": "AI",
+    "technology": "科技",
+    "science": "科学",
+    "business": "商业",
+    "policy": "政策",
+    "health": "健康",
+    "general": "综合",
+}
+
 
 @dataclass(slots=True)
 class ScoredItem:
@@ -71,17 +82,19 @@ def build_summary(excerpt: str, limit: int = 160) -> str:
     return text[:limit].rstrip() + "…"
 
 
-def pick_category(keywords: list[str], topics: list[str], fallback: str = "GENERAL") -> str:
+def pick_category(keywords: list[str], topics: list[str], fallback: str = "综合") -> str:
     """分类只做展示用，取关键词里最像领域词的一个。"""
 
     for keyword in keywords:
         word = keyword.strip()
         if len(word) >= 3 and word.isascii():
             return word.upper()
-    if topics and topics[0] != "general":
-        return topics[0].replace("_", " ").upper()
+    for topic in topics:
+        label = TOPIC_LABELS.get(topic)
+        if label:
+            return label
     if topics:
-        return topics[0].upper()
+        return topics[0].replace("_", " ").upper()
     return fallback
 
 
