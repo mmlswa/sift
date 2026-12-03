@@ -1,11 +1,11 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Article, DigestItem, Source
 from ..schemas import DigestOut, FeedResponse
-from ..services import recommend
+from ..services import compose, recommend
 from ..services.llm import LLMError, ModelConfig
 from .deps import model_config
 
@@ -22,9 +22,11 @@ def _to_out(digest: DigestItem, article: Article | None, source: Source | None) 
         relevance_score=digest.relevance_score,
         reliability_level=digest.reliability_level,
         evidence_links=digest.evidence_links or [],
+        keywords=digest.keywords or [],
+        layout=digest.layout or "full",
         generated_at=digest.generated_at,
         title=article.title if article else digest.personalized_title,
-        category=(topics[0] if topics else ""),
+        category=compose.pick_category(digest.keywords or [], topics),
         image_url=article.image_url if article else "",
         source_name=source.name if source else "",
         canonical_url=article.canonical_url if article else "",
@@ -34,32 +36,27 @@ def _to_out(digest: DigestItem, article: Article | None, source: Source | None) 
 
 def _serialize(db: Session, digests: list[DigestItem], cached: bool) -> FeedResponse:
     article_ids = {d.article_id for d in digests}
-    articles = (
-        {
-            a.article_id: a
-            for a in db.execute(select(Article).where(Article.article_id.in_(article_ids))).scalars().all()
-        }
-        if article_ids
-        else {}
-    )
+    articles = {
+        a.article_id: a
+        for a in db.execute(select(Article).where(Article.article_id.in_(article_ids))).scalars().all()
+    } if article_ids else {}
     source_ids = {a.source_id for a in articles.values()}
-    sources = (
-        {
-            s.source_id: s
-            for s in db.execute(select(Source).where(Source.source_id.in_(source_ids))).scalars().all()
-        }
-        if source_ids
-        else {}
-    )
+    sources = {
+        s.source_id: s
+        for s in db.execute(select(Source).where(Source.source_id.in_(source_ids))).scalars().all()
+    } if source_ids else {}
 
-    items = []
-    for d in digests:
-        article = articles.get(d.article_id)
-        source = sources.get(article.source_id) if article else None
-        items.append(_to_out(d, article, source))
-
+    items = [
+        _to_out(
+            d,
+            articles.get(d.article_id),
+            sources.get(articles[d.article_id].source_id) if d.article_id in articles else None,
+        )
+        for d in digests
+    ]
+    pages = compose.plan_pages([(d.article_id, d.layout or "full") for d in digests])
     generated_at = digests[0].generated_at if digests else None
-    return FeedResponse(items=items, cached=cached, generated_at=generated_at)
+    return FeedResponse(items=items, pages=pages, cached=cached, generated_at=generated_at)
 
 
 @router.get("", response_model=FeedResponse)
@@ -76,8 +73,6 @@ async def refresh_feed(
     model: ModelConfig = Depends(model_config),
 ) -> FeedResponse:
     """后台刷新：重新生成一批个性化内容。"""
-
-    from fastapi import HTTPException
 
     try:
         digests = await recommend.generate_digests(db, model, limit)
