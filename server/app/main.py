@@ -4,16 +4,16 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .api import articles, feed, feedback, models_test, profile, sources
-from .db import Base, engine
+from .db import ensure_schema
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    ensure_schema()
     yield
 
 
-app = FastAPI(title="Sift API", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Sift API", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
