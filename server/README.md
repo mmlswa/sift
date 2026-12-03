@@ -1,6 +1,6 @@
 # Sift Server
 
-FastAPI 后端：信息采集、可靠性评估与个性化推荐编排。
+FastAPI 后端：内容采集、可靠性评估、模型结构化抽取与本地排版。
 
 ## 运行
 
@@ -17,18 +17,10 @@ uvicorn app.main:app --reload --port 8000
 ## 采集
 
 ```bash
-python -m app.collect --seed        # 首次：导入 28 个信息源并采集
-python -m app.collect              # 日常：采集全部启用来源
-python -m app.collect --source nature --limit 5
-python -m app.scheduler --interval 1800   # 常驻：每 30 分钟一轮
-python -m app.scheduler --once            # 只跑一轮（配 cron）
+python -m app.seeds                 # 写入 28 个内置信息源
+python -m app.collect --limit 3     # 手动跑一轮采集，每源 3 条
+python -m app.scheduler             # 常驻定时采集
 ```
-
-采集链路：拉 RSS → 请求原文页 → Trafilatura 提正文与 og:image →
-URL 归一化 + 正文指纹去重 → 关键词归类 → 可靠性分级 → 落 `articles` 表。
-
-信息源清单在 `app/data/sources.json`，改清单不用改代码；
-`--overwrite` 会把清单里的改动同步到已有记录（默认不覆盖，避免把已停用的源重新打开）。
 
 ## 模型 Key 的处理
 
@@ -47,28 +39,69 @@ Key 只在单次请求内存中使用，不落库、不写日志、不进埋点�
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/health` | 健康检查 |
-| GET | `/api/articles?limit=20&source_id=` | 采集到的文章（自检用） |
-| GET | `/api/feed?limit=10` | 读取缓存信息流（不需要 Key，秒开） |
-| POST | `/api/feed/refresh` | 调模型生成一批新内容（需要 Key） |
+| GET | `/api/feed?limit=10` | 读取缓存信息流（不需要 Key，秒开），带 `pages` 分屏 |
+| POST | `/api/feed/refresh` | 调模型抽取一批新内容（需要 Key） |
+| GET | `/api/articles` | 已采集文章列表 |
 | POST | `/api/feedback` | 上报行为信号并更新画像 |
 | GET / PUT | `/api/profile` | 读取 / 覆盖本地画像 |
 | GET / POST | `/api/sources` | 来源列表 / 新增或更新来源 |
 | PATCH | `/api/sources/{id}/enabled` | 启停来源 |
 | POST | `/api/models/test` | 接口连通性测试 |
 
+## 模型契约
+
+模型被视为**不可信的信息抽取器**，只输出五个字段：
+
+```json
+{
+  "items": [
+    {
+      "article_id": "a1b2c3",
+      "title": "中文标题",
+      "url": "https://原文链接",
+      "image_url": "https://配图直链",
+      "keywords": ["关键词 1", "关键词 2"],
+      "weight": 0.82
+    }
+  ]
+}
+```
+
+- 编造的 `article_id` 直接丢弃；
+- `url` / `image_url` 不采信模型值，一律回填 `articles` 表里的 `canonical_url` / `image_url`；
+- `weight` 夹在 0～1，`keywords` 最多保留 5 个；
+- 摘要、推荐理由、分类、排版、分屏与最终顺序全部由本地算法完成。
+
+排序公式：`score = 0.7 × 模型权重 + 0.3 × 画像匹配`，按 `explore_ratio` 保留探索位。
+画像匹配同时看模型关键词与文章主题，命中词会写进推荐理由。
+
+## 分屏
+
+每条内容带 `layout`：无图且摘要 ≤ 110 字的为 `compact`；`pages` 给出每一屏放哪些 `article_id`，
+连续两条 `compact` 合为一屏，客户端不用自己判断排版。
+
 ## 分层
 
 - `app/api/` 路由与入参校验
-- `app/services/collect.py` RSS 采集编排（拉取 → 提取 → 去重 → 入库）
-- `app/services/extract.py` Trafilatura 正文与 og:image 提取
-- `app/services/dedup.py` URL 归一化、正文指纹、标题相似度
 - `app/services/llm.py` OpenAI 兼容调用与错误归类
-- `app/services/prompt.py` 推荐提示词（与产品文档 6.1 同步）
+- `app/services/prompt.py` 信息抽取提示词（约束只输出结构化字段）
 - `app/services/reliability.py` 基于来源与证据的可靠性分级
-- `app/services/recommend.py` 规则过滤 → 80/20 分档 → 模型排序 → 落库
+- `app/services/recommend.py` 候选筛选 → 模型抽取 → 校验回填 → 叫本地排序 → 落库
+- `app/services/compose.py` 本地摘要、分类、推荐理由、排版与分屏
+- `app/services/{dedup,extract,collect}.py` URL 归一化、正文提取、采集流水
 
-## 已知取舍
+## 升级注意
 
-- `has_original_evidence` 目前恒为 False，“找出原文里的官方文件”留给阶段三的模型判断 + 人工抽样。
-- 关键词归类只是兰位方案，语义分类会在阶段三接入模型。
-- 单轮采集每源上限 25 条，避免首次暴力拉取全部历史。
+`DigestItem` 新增 `keywords`、`layout` 两列，`create_all` 不会给已有表加列：
+
+```sql
+ALTER TABLE digest_items ADD COLUMN keywords JSON;
+ALTER TABLE digest_items ADD COLUMN layout VARCHAR(16);
+```
+
+或者直接删掉 `digest_items` 表让它重建（历史生成结果不影响采集）。
+
+## 状态
+
+阶段一～三完成：工程骨架、采集（28 源实测连通）、模型抽取 + 本地排版与排序。
+验证用替身模型（62 篇真实文章）跑通，真实 Key 的选文调用待补；阶段四客户端联调未开始。
