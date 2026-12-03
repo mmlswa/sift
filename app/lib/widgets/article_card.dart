@@ -72,7 +72,8 @@ class ArticleCard extends StatelessWidget {
             flex: hasImage ? 3 : 6,
             child: Text(
               item.summary,
-              overflow: TextOverflow.fade,
+              maxLines: hasImage ? 5 : 9,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodyLarge,
             ),
           ),
@@ -141,6 +142,7 @@ class ArticleCard extends StatelessWidget {
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.start,
                     children: [
                       Text(
                         item.personalizedTitle,
@@ -148,20 +150,27 @@ class ArticleCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleLarge?.copyWith(fontSize: 19, height: 1.3),
                       ),
-                      const SizedBox(height: 6),
-                      Expanded(
-                        child: Text(
-                          item.summary,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13.5, height: 1.55),
-                        ),
+                      const SizedBox(height: 8),
+                      Text(
+                        item.summary,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(fontSize: 13.5, height: 1.55),
                       ),
                       if (item.keywords.isNotEmpty) ...[
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         _KeywordRow(keywords: item.keywords),
                       ],
-                      const SizedBox(height: 8),
+                      if (item.recommendationReason.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          '为什么值得读 · ${item.recommendationReason}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 11.5, color: Color(0xFF8A8A8A)),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
                       Row(
                         children: [
                           Flexible(
