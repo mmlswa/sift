@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -8,8 +6,10 @@ import '../models/model_config.dart';
 import '../services/api_client.dart';
 import '../widgets/article_card.dart';
 
-/// 唯一主界面：一屏一条，上滑下一条。
+/// 唯一主界面：一屏一条或两条，上滑下一屏。
 /// 手势：上滑下一条 / 长按反馈 / 左滑收藏 / 右滑稍后再看 / 点击看原文。
+///
+/// 分屏由后端 `pages` 决定，客户端只按页渲染，不自己拼版面。
 class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key, required this.config});
 
@@ -23,9 +23,10 @@ class _FeedScreenState extends State<FeedScreen> {
   final _api = ApiClient();
   final _controller = PageController();
 
-  List<DigestItem> _items = const [];
+  List<List<DigestItem>> _pages = const [];
   bool _loading = true;
   bool _refreshing = false;
+  bool _offline = false;
   String? _error;
   int _index = 0;
   DateTime _pageEnteredAt = DateTime.now();
@@ -42,15 +43,20 @@ class _FeedScreenState extends State<FeedScreen> {
     super.dispose();
   }
 
+  void _applyBatch(FeedBatch batch) {
+    _pages = batch.pageItems;
+    _offline = batch.cached;
+  }
+
   Future<void> _loadCached() async {
     try {
-      final items = await _api.fetchFeed(limit: 10);
+      final batch = await _api.fetchFeed(limit: 10);
       if (!mounted) return;
       setState(() {
-        _items = items;
+        _applyBatch(batch);
         _loading = false;
       });
-      if (items.isEmpty) {
+      if (_pages.isEmpty) {
         await _refresh(silent: true);
       }
     } catch (e) {
@@ -69,10 +75,10 @@ class _FeedScreenState extends State<FeedScreen> {
       if (!silent) _error = null;
     });
     try {
-      final items = await _api.refreshFeed(widget.config, limit: 10);
+      final batch = await _api.refreshFeed(widget.config, limit: 10);
       if (!mounted) return;
       setState(() {
-        _items = items;
+        _applyBatch(batch);
         _index = 0;
         _error = null;
       });
@@ -116,7 +122,7 @@ class _FeedScreenState extends State<FeedScreen> {
       _toast('这条内容缺少原文链接');
       return;
     }
-    unawaited(_api.sendFeedback(item.articleId, 'open'));
+    _api.sendFeedback(item.articleId, 'open');
     final uri = Uri.tryParse(item.canonicalUrl);
     if (uri == null || !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       _toast('无法打开原文链接');
@@ -155,7 +161,7 @@ class _FeedScreenState extends State<FeedScreen> {
         ),
       ),
     );
-    if (action == null || !mounted) return;
+    if (action == null) return;
 
     final dwell = DateTime.now().difference(_pageEnteredAt).inMilliseconds;
     await _api.sendFeedback(item.articleId, action, dwellMs: dwell);
@@ -164,7 +170,7 @@ class _FeedScreenState extends State<FeedScreen> {
   }
 
   void _nextPage() {
-    if (_index + 1 >= _items.length) {
+    if (_index + 1 >= _pages.length) {
       _toast('这批看完了，正在补充…');
       _refresh(silent: true);
       return;
@@ -184,7 +190,7 @@ class _FeedScreenState extends State<FeedScreen> {
       return const Center(child: CircularProgressIndicator(strokeWidth: 2));
     }
 
-    if (_items.isEmpty) {
+    if (_pages.isEmpty) {
       return _EmptyState(
         message: _error ?? '还没有内容。确认模型配置可用后点「生成一批」。',
         busy: _refreshing,
@@ -197,28 +203,14 @@ class _FeedScreenState extends State<FeedScreen> {
         PageView.builder(
           controller: _controller,
           scrollDirection: Axis.vertical,
-          itemCount: _items.length,
+          itemCount: _pages.length,
           onPageChanged: (i) {
             setState(() {
               _index = i;
               _pageEnteredAt = DateTime.now();
             });
           },
-          itemBuilder: (context, i) {
-            final item = _items[i];
-            return GestureDetector(
-              onLongPress: () => _showFeedbackSheet(item),
-              onHorizontalDragEnd: (details) {
-                final velocity = details.primaryVelocity ?? 0;
-                if (velocity < -180) {
-                  _save(item);
-                } else if (velocity > 180) {
-                  _readLater(item);
-                }
-              },
-              child: ArticleCard(item: item, onTap: () => _openArticle(item)),
-            );
-          },
+          itemBuilder: (context, i) => _buildPage(_pages[i]),
         ),
         if (_refreshing)
           const Positioned(
@@ -228,6 +220,12 @@ class _FeedScreenState extends State<FeedScreen> {
             child: Center(
               child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
             ),
+          ),
+        if (_offline)
+          const Positioned(
+            top: 10,
+            left: 20,
+            child: _OfflineBadge(),
           ),
         if (_error != null)
           Positioned(
@@ -257,6 +255,62 @@ class _FeedScreenState extends State<FeedScreen> {
             ),
           ),
       ],
+    );
+  }
+
+  /// 一屏可能有 1 条（整屏）或 2 条（两条紧凑内容）。
+  Widget _buildPage(List<DigestItem> items) {
+    if (items.length == 1) {
+      final item = items.first;
+      return _withGestures(item, ArticleCard(item: item, compact: item.isCompact, onTap: () => _openArticle(item)));
+    }
+    return Column(
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24),
+              child: Divider(height: 1, thickness: 0.6, color: Color(0xFFE9E9E6)),
+            ),
+          Expanded(
+            child: _withGestures(
+              items[i],
+              ArticleCard(item: items[i], compact: true, onTap: () => _openArticle(items[i])),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _withGestures(DigestItem item, Widget child) {
+    return GestureDetector(
+      onLongPress: () => _showFeedbackSheet(item),
+      onHorizontalDragEnd: (details) {
+        final velocity = details.primaryVelocity ?? 0;
+        if (velocity < -180) {
+          _save(item);
+        } else if (velocity > 180) {
+          _readLater(item);
+        }
+      },
+      child: child,
+    );
+  }
+}
+
+class _OfflineBadge extends StatelessWidget {
+  const _OfflineBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F1EE),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: const Text('离线内容', style: TextStyle(fontSize: 11, color: Color(0xFF6B6B6B))),
     );
   }
 }
