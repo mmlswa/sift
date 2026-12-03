@@ -1,0 +1,282 @@
+[
+  {
+    "source_id": "openai_blog",
+    "name": "OpenAI News",
+    "domain": "openai.com",
+    "source_url": "https://openai.com/news",
+    "feed_url": "https://openai.com/news/rss.xml",
+    "source_type": "rss",
+    "trust_level": "high",
+    "trust_explanation": "官方一手发布，属原始证据"
+  },
+  {
+    "source_id": "huggingface_blog",
+    "name": "Hugging Face Blog",
+    "domain": "huggingface.co",
+    "source_url": "https://huggingface.co/blog",
+    "feed_url": "https://huggingface.co/blog/feed.xml",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "厂商工程博客，技术细节可靠但立场需留意"
+  },
+  {
+    "source_id": "mit_tech_review",
+    "name": "MIT Technology Review",
+    "domain": "technologyreview.com",
+    "source_url": "https://www.technologyreview.com",
+    "feed_url": "https://www.technologyreview.com/feed/",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "专业科技媒体，有编辑规范与更正机制"
+  },
+  {
+    "source_id": "ars_technica",
+    "name": "Ars Technica",
+    "domain": "arstechnica.com",
+    "source_url": "https://arstechnica.com",
+    "feed_url": "https://feeds.arstechnica.com/arstechnica/index",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "技术报道规范，常附原始链接"
+  },
+  {
+    "source_id": "techcrunch",
+    "name": "TechCrunch",
+    "domain": "techcrunch.com",
+    "source_url": "https://techcrunch.com",
+    "feed_url": "https://techcrunch.com/feed/",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "商业科技媒体，融资消息多为一手信源"
+  },
+  {
+    "source_id": "the_verge",
+    "name": "The Verge",
+    "domain": "theverge.com",
+    "source_url": "https://www.theverge.com",
+    "feed_url": "https://www.theverge.com/rss/index.xml",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "消费科技媒体，观点与事实混排需区分"
+  },
+  {
+    "source_id": "hacker_news",
+    "name": "Hacker News",
+    "domain": "news.ycombinator.com",
+    "source_url": "https://news.ycombinator.com",
+    "feed_url": "https://hnrss.org/frontpage",
+    "source_type": "rss",
+    "trust_level": "pending",
+    "trust_explanation": "社区聚合，仅代表关注度不代表可信度"
+  },
+  {
+    "source_id": "cnbc_tech",
+    "name": "CNBC",
+    "domain": "cnbc.com",
+    "source_url": "https://www.cnbc.com",
+    "feed_url": "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "财经媒体，快讯多、需与官方口径交叉验证"
+  },
+  {
+    "source_id": "nature",
+    "name": "Nature",
+    "domain": "nature.com",
+    "source_url": "https://www.nature.com",
+    "feed_url": "https://www.nature.com/nature.rss",
+    "source_type": "rss",
+    "trust_level": "high",
+    "trust_explanation": "同行评议期刊，原始研究证据"
+  },
+  {
+    "source_id": "science_news",
+    "name": "Science News",
+    "domain": "science.org",
+    "source_url": "https://www.science.org",
+    "feed_url": "https://www.science.org/rss/news_current.xml",
+    "source_type": "rss",
+    "trust_level": "high",
+    "trust_explanation": "期刊社新闻团队，常直接关联论文"
+  },
+  {
+    "source_id": "quanta",
+    "name": "Quanta Magazine",
+    "domain": "quantamagazine.org",
+    "source_url": "https://www.quantamagazine.org",
+    "feed_url": "https://api.quantamagazine.org/feed/",
+    "source_type": "rss",
+    "trust_level": "high",
+    "trust_explanation": "深度科学报道，采访一手研究者"
+  },
+  {
+    "source_id": "phys_org",
+    "name": "Phys.org",
+    "domain": "phys.org",
+    "source_url": "https://phys.org",
+    "feed_url": "https://phys.org/rss-feed/",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "多为机构新闻稿改写，需回溯原始论文"
+  },
+  {
+    "source_id": "sspai",
+    "name": "少数派",
+    "domain": "sspai.com",
+    "source_url": "https://sspai.com",
+    "feed_url": "https://sspai.com/feed",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "中文效率与数码媒体，编辑审核内容"
+  },
+  {
+    "source_id": "ruanyifeng",
+    "name": "阮一峰的网络日志",
+    "domain": "ruanyifeng.com",
+    "source_url": "https://www.ruanyifeng.com/blog/",
+    "feed_url": "https://www.ruanyifeng.com/blog/atom.xml",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "个人技术博客，长期稳定输出但属个人观点"
+  },
+  {
+    "source_id": "wired",
+    "name": "WIRED",
+    "domain": "wired.com",
+    "source_url": "https://www.wired.com",
+    "feed_url": "https://www.wired.com/feed/rss",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "科技文化媒体，长报道常含独家采访"
+  },
+  {
+    "source_id": "aeon",
+    "name": "Aeon",
+    "domain": "aeon.co",
+    "source_url": "https://aeon.co",
+    "feed_url": "https://aeon.co/feed.rss",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "思想类长文，观点性强、事实密度中等"
+  },
+  {
+    "source_id": "nautilus",
+    "name": "Nautilus",
+    "domain": "nautil.us",
+    "source_url": "https://nautil.us",
+    "feed_url": "https://nautil.us/feed/",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "科学人文写作，作者多为研究者"
+  },
+  {
+    "source_id": "npr_news",
+    "name": "NPR News",
+    "domain": "npr.org",
+    "source_url": "https://www.npr.org",
+    "feed_url": "https://feeds.npr.org/1001/rss.xml",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "公共广播机构，编辑规范公开"
+  },
+  {
+    "source_id": "ieee_spectrum",
+    "name": "IEEE Spectrum",
+    "domain": "spectrum.ieee.org",
+    "source_url": "https://spectrum.ieee.org",
+    "feed_url": "https://spectrum.ieee.org/feeds/feed.rss",
+    "source_type": "rss",
+    "trust_level": "high",
+    "trust_explanation": "专业学会媒体，技术判断有同行基础"
+  },
+  {
+    "source_id": "simonwillison",
+    "name": "Simon Willison's Weblog",
+    "domain": "simonwillison.net",
+    "source_url": "https://simonwillison.net",
+    "feed_url": "https://simonwillison.net/atom/everything/",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "一线工程师实测记录，附代码与复现过程"
+  },
+  {
+    "source_id": "stratechery",
+    "name": "Stratechery",
+    "domain": "stratechery.com",
+    "source_url": "https://stratechery.com",
+    "feed_url": "https://stratechery.com/feed/",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "商业分析，观点明确、数据来源可查"
+  },
+  {
+    "source_id": "wsj_markets",
+    "name": "WSJ Markets",
+    "domain": "wsj.com",
+    "source_url": "https://www.wsj.com",
+    "feed_url": "https://feeds.a.dj.com/rss/RSSMarketsMain.xml",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "主流财经媒体，市场数据类报道较可靠"
+  },
+  {
+    "source_id": "solidot",
+    "name": "Solidot",
+    "domain": "solidot.org",
+    "source_url": "https://www.solidot.org",
+    "feed_url": "https://www.solidot.org/index.rss",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "中文科技资讯，条目多附原文链接"
+  },
+  {
+    "source_id": "ifanr",
+    "name": "爱范儿",
+    "domain": "ifanr.com",
+    "source_url": "https://www.ifanr.com",
+    "feed_url": "https://www.ifanr.com/feed",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "消费科技媒体，产品报道为主"
+  },
+  {
+    "source_id": "ithome",
+    "name": "IT之家",
+    "domain": "ithome.com",
+    "source_url": "https://www.ithome.com",
+    "feed_url": "https://www.ithome.com/rss/",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "中文 IT 快讯，速度快但需核对原始来源"
+  },
+  {
+    "source_id": "geekpark",
+    "name": "极客公园",
+    "domain": "geekpark.net",
+    "source_url": "https://www.geekpark.net",
+    "feed_url": "https://www.geekpark.net/rss",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "中文科技媒体，行业报道与访谈较多"
+  },
+  {
+    "source_id": "lesswrong",
+    "name": "LessWrong",
+    "domain": "lesswrong.com",
+    "source_url": "https://www.lesswrong.com",
+    "feed_url": "https://www.lesswrong.com/feed.xml",
+    "source_type": "rss",
+    "trust_level": "pending",
+    "trust_explanation": "社区写作，观点强、事实核验依赖作者自律"
+  },
+  {
+    "source_id": "schneier",
+    "name": "Schneier on Security",
+    "domain": "schneier.com",
+    "source_url": "https://www.schneier.com",
+    "feed_url": "https://www.schneier.com/feed/atom/",
+    "source_type": "rss",
+    "trust_level": "medium",
+    "trust_explanation": "安全领域专家博客，长期一手分析"
+  }
+]
