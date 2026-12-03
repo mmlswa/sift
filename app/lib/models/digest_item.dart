@@ -1,4 +1,7 @@
 /// 一条个性化信息流内容，字段与后端 DigestOut 对齐。
+///
+/// 后端已完成排版：`layout` 决定整屏还是紧凑，`pages` 决定哪几条合在一屏。
+/// 客户端只负责按这两项渲染，不自己判断排版。
 class DigestItem {
   const DigestItem({
     required this.articleId,
@@ -13,6 +16,8 @@ class DigestItem {
     this.imageUrl = '',
     this.sourceName = '',
     this.evidenceLinks = const [],
+    this.keywords = const [],
+    this.layout = 'full',
     this.publishedAt,
   });
 
@@ -28,7 +33,11 @@ class DigestItem {
   final String imageUrl;
   final String sourceName;
   final List<String> evidenceLinks;
+  final List<String> keywords;
+  final String layout;
   final DateTime? publishedAt;
+
+  bool get isCompact => layout == 'compact';
 
   String get reliabilityLabel => switch (reliabilityLevel) {
         'high' => '高可信',
@@ -61,8 +70,60 @@ class DigestItem {
         imageUrl: (json['image_url'] ?? '') as String,
         sourceName: (json['source_name'] ?? '') as String,
         evidenceLinks: ((json['evidence_links'] as List?) ?? const []).map((e) => e.toString()).toList(),
+        keywords: ((json['keywords'] as List?) ?? const []).map((e) => e.toString()).toList(),
+        layout: (json['layout'] ?? 'full') as String,
         publishedAt: json['published_at'] == null
             ? null
             : DateTime.tryParse(json['published_at'] as String)?.toLocal(),
       );
+}
+
+/// 一批信息流：内容 + 后端给的分屏计划。
+class FeedBatch {
+  const FeedBatch({required this.items, required this.pages, this.cached = false});
+
+  final List<DigestItem> items;
+
+  /// 每一屏包含哪些 article_id，顺序即展示顺序。
+  final List<List<String>> pages;
+
+  /// true 表示这份内容来自本地缓存（离线或后端不可达）。
+  final bool cached;
+
+  static const empty = FeedBatch(items: [], pages: []);
+
+  /// 把 article_id 分屏还原成内容列表。
+  /// 后端没给 pages（旧数据）时，每条单独一屏。
+  List<List<DigestItem>> get pageItems {
+    final byId = {for (final item in items) item.articleId: item};
+    final used = <String>{};
+    final result = <List<DigestItem>>[];
+
+    for (final page in pages) {
+      final group = <DigestItem>[];
+      for (final id in page) {
+        final item = byId[id];
+        if (item == null || used.contains(id)) continue;
+        used.add(id);
+        group.add(item);
+      }
+      if (group.isNotEmpty) result.add(group);
+    }
+
+    for (final item in items) {
+      if (used.contains(item.articleId)) continue;
+      result.add([item]);
+    }
+    return result;
+  }
+
+  factory FeedBatch.fromJson(Map<String, dynamic> json, {bool cached = false}) {
+    final items = ((json['items'] as List?) ?? const [])
+        .map((e) => DigestItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+    final pages = ((json['pages'] as List?) ?? const [])
+        .map((page) => ((page as List?) ?? const []).map((e) => e.toString()).toList())
+        .toList();
+    return FeedBatch(items: items, pages: pages, cached: cached);
+  }
 }
