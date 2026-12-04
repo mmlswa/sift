@@ -1,64 +1,98 @@
 # Sift
 
-> AI 个性化信息流 APP —— 一个由 AI 持续运营的私人信息编辑部。
+Sift 是一个 Android 上的个人信息流阅读器。它不要求你选兴趣、填问卷或者订阅一堆公众号，只拿一个模型 API Key，然后根据你读什么、跳过什么慢慢调整推送。内容只有一种呈现方式：一条一条往下滑，滑走就是下一条。
 
-用户无需选择兴趣、订阅信息源或填写问卷。首次启动只配置自己的大模型 API Key，
-系统先推送各领域精选内容，再根据阅读与反馈行为逐步建立兴趣画像，持续生成个性化信息流。
+目前还在做 MVP。真机能装上跑通的版本是内置了文章的测试包，接后端的在线模式也完成了，但只用替身模型验过。
 
-**核心体验：打开即阅读，上滑看下一条，长按表达喜好，左右滑动管理内容。**
-
-## 工程结构
+## 目录结构
 
 ```
 sift/
-├── server/          FastAPI 后端：内容采集、可靠性评估、推荐编排、本地排版
-├── app/             Flutter 客户端：单页全屏信息流
-├── readme/          产品与技术文档
-│   └── sift.md      产品设计文档（V1）
-└── todo/            按 MVP 阶段拆分的任务清单
+├── app/          Flutter 客户端（Android 已能跑）
+├── server/       FastAPI 后端：抓取、去重、可靠性分级、排序
+├── readme/       产品设计文档
+├── todo/         阶段任务与当前待办
+└── tools/        生成字体子集、演示数据等一次性脚本
 ```
 
-- 后端启动方式见 [`server/README.md`](server/README.md)
-- 客户端运行方式见 [`app/README.md`](app/README.md)
+## 客户端
 
-## 技术栈
+Flutter 写的，只有一个页面，顶部两个栏目：
 
-- 移动端：Flutter（Android / iOS）
-- 后端：Python + FastAPI
-- 数据库：PostgreSQL（生产）/ SQLite（默认开发库）
-- 本地缓存：SQLite（客户端，阶段四接入）
-- 信息采集：RSS + Python 定时任务，正文提取用 Trafilatura
-- 密钥存储：iOS Keychain / Android Keystore
+- **推荐**：按画像排，最常读的分类排在前面，末尾留两条探索位但不打乱主序列。
+- **探索**：不读画像，从候选池里按新鲜度、来源多样性重新排，用来找平时刷不到的东西。
 
-第一版不需要 Redis、消息队列、微服务或自研推荐模型。
+手势：上滑下一条；左右拖动时卡片跟手位移，超过阈值松手就执行（左滑收藏、右滑稍后再看），没到阈值弹回原位置；长按表态；点击进站内读正文。
 
-## 已实现（阶段一～三）
+设置页只有两栏，字号和栏目默认项。字号分三档，按 0.9 / 1.0 / 1.15 缩放正文，卡片和阅读页共用一套比例。
 
-- 后端工程骨架：数据模型（Source / Article / Feedback / UserProfile / DigestItem）、信息流、反馈、画像、来源、模型测试接口
-- 信息采集：28 个实测连通的 RSS 源、定时采集、Trafilatura 正文提取、URL 归一化、正文指纹去重
-- 可靠性评估：按来源基线、原始证据、交叉验证、时间准确性分档，不交给模型判断真假
-- 推荐链路：规则过滤 → 兴趣分档（80% 匹配 + 20% 探索）→ 模型结构化抽取 → 本地排序与组装
-- **模型只返回结构化文本**：标题、原文链接、图片超链、内容关键词、权重；摘要、推荐理由、分类、排版、分屏全部本地算
-- 客户端：首次配置页（Key / Base URL / Model / 接口测试）、全屏信息流、上滑 / 长按 / 左右滑 / 点击五套手势
+字体用思源黑体（Noto Sans SC，SIL OFL 1.1，可商用）。仓库不存二进制，`tools/make_fonts.py` 会从系统字体里按需裁出子集，三个字重加起来 1MB 左右。
 
-## 尚未实现
+## 后端
 
-- 客户端按 `layout` / `pages` 渲染双条版面（阶段四）
-- 客户端本地 SQLite 缓存与后台刷新（阶段四）
-- 真实模型 Key 下的选文实跑（代码链路已就绪，验证用替身模型完成）
-- 真实设备联调与内测包（阶段五）
+FastAPI + SQLite。分四段：
 
-## 产品红线
+1. `collect` 定时拉 RSS。仓库里 28 个源是实测能连的，连不上的几个（Google Blog、经济学人、BBC、36 氪等）没有放进去。
+2. `extract` 用 Trafilatura 抽正文，顺手取 og:image 当配图。
+3. `reliability` 按来源基线、原始证据、交叉验证给三档标记，**不交给模型判断真假**。
+4. `compose` 做排序和排版。模型只返回结构化文本（标题、链接、图片、关键词、权重），摘要截断、分类、推荐理由、一屏一条还是两条，全部本地算。
 
-1. 不做另一个 Google News。
-2. 不让用户填写兴趣问卷。
-3. 不设置多余页面和导航。
-4. 不让用户每次滑动都等待大模型。
-5. 不让大模型凭空判断信息真假。
-6. 不以内容数量代替内容质量。
-7. 所有内容保留来源和原文链接。
+排序是 `0.7 × 权重 + 0.3 × 画像匹配`，末尾固定留探索位。分屏规则：无配图且摘要短于 110 字的，两条并一屏。
 
-## 状态
+API Key 不写库、不打日志，客户端每次请求用 `X-Sift-Model-Key` 这类头透传。
 
-阶段一～三代码已提交，后端链路已用真实采集数据 + 替身模型验证；下一步做阶段四客户端联调。
-任务拆分见 [`todo/README.md`](todo/README.md)。
+## 跑起来
+
+后端：
+
+```bash
+cd server
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+uvicorn app.main:app --reload
+```
+
+采集一次真实源：
+
+```bash
+python -m app.collect --limit 5
+```
+
+不接模型、用库里已有文章生成一批信息流（离线演示用）：
+
+```bash
+python -m app.demo --reset --count 14
+```
+
+客户端：
+
+```bash
+cd app
+flutter pub get
+# 在线模式，需要后端跑在 8000
+flutter run --dart-define=SIFT_API=http://10.0.2.2:8000
+# 内置内容模式，不连后端、不调模型
+flutter run --dart-define=SIFT_DEMO=true --dart-define=SIFT_LOCAL=true
+```
+
+打测试包：
+
+```bash
+flutter build apk --release \
+  --dart-define=SIFT_DEMO=true \
+  --dart-define=SIFT_LOCAL=true
+```
+
+## 现状与限制
+
+- 真实模型 Key 还没接过，选文链路只用替身模型和本地数据验证过。
+- 客户端缓存是文件级的，没有按文章做增量；离线时只展示上一次整批内容。
+- 字号设置只影响正文，标题暂时固定。
+- 没有登录、没有多端同步，所有数据都在本地。
+
+## 几条不做的事
+
+不做第二个 Google News；不让用户填兴趣问卷；不加多余页面和导航；不让每次滑动都等模型；不让模型判断内容真假；不拿数量换质量；每条内容都保留来源和原文链接。
+
+阶段拆分见 [`todo/README.md`](todo/README.md)，产品原文见 [`readme/sift.md`](readme/sift.md)。
