@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import articles, feed, feedback, models_test, profile, sources
+from .api import articles, feed, feedback, keywords, models_test, profile, sources
 from .db import ensure_schema
 
 
@@ -26,6 +26,7 @@ app.include_router(articles.router)
 app.include_router(feed.router)
 app.include_router(feedback.router)
 app.include_router(profile.router)
+app.include_router(keywords.router)
 app.include_router(sources.router)
 app.include_router(models_test.router)
 
