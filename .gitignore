@@ -6,6 +6,10 @@ venv/
 .env
 *.db
 *.sqlite3
+.cache/
+
+# 关键词库构建产物（源表是 server/app/data/lexicon.py）
+server/app/data/keywords.json
 
 # Flutter / Dart
 .dart_tool/
