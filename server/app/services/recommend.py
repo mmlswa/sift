@@ -1,7 +1,11 @@
-"""推荐流水线：规则过滤 → 画像分档 → 模型抽取结构化字段 → 本地排序与组装。
+"""推荐流水线。
 
-模型只输出 title / url / image_url / keywords / weight，
-摘要、推荐理由、分类、权重排序与分屏全部在本地完成（services/compose.py）。
+本地先算，模型只做最后一层判断：
+1. 规则过滤（负反馈、停用来源、已读、重复链接）
+2. 本地词库抽关键词 → 画像匹配分（不花钱、可解释）
+3. 模型给每条候选一个「值不值得看」的权重，并校准关键词
+4. 融合排序 + 多样性 + 探索位（rank.py）
+5. 摘要、排版在本地生成（compose.py）
 """
 
 from __future__ import annotations
@@ -15,7 +19,8 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..models import Article, DigestItem, Feedback, Source, UserProfile, utcnow
-from . import compose, dedup, llm, prompt
+from . import compose, dedup, keywords as kwlib, llm, prompt, rank
+from .profile import ProfileVector, freshness, source_quality
 
 settings = get_settings()
 
@@ -53,6 +58,10 @@ def get_or_create_profile(db: Session) -> UserProfile:
     return profile
 
 
+def profile_vector(profile: UserProfile) -> ProfileVector:
+    return ProfileVector.from_json(profile.interests or {})
+
+
 def profile_payload(profile: UserProfile) -> dict:
     return {
         "interests": profile.interests or {},
@@ -66,27 +75,32 @@ def _blocked_article_ids(db: Session) -> set[str]:
     return set(rows)
 
 
+def _hits_for(article: Article) -> list[kwlib.Hit]:
+    return kwlib.extract(article.content_excerpt or "", title=article.title, limit=8)
+
+
 def select_candidates(db: Session, profile: UserProfile, limit: int | None = None) -> list[Article]:
-    """规则层：屏蔽负反馈、关闭的来源与 avoid 主题，再按兴趣分档。"""
+    """规则层：屏蔽负反馈、关闭的来源与 avoid 主题，再按画像分档。"""
 
     limit = limit or settings.candidate_limit
     blocked_ids = _blocked_article_ids(db)
+    vector = profile_vector(profile)
 
     disabled_sources = set(
         db.execute(select(Source.source_id).where(Source.enabled.is_(False))).scalars()
     )
     avoid_topics = {t.lower() for t in (profile.avoid or [])}
-    interests = profile.interests or {}
+    avoid_terms = set(vector.avoid_terms())
 
     stmt = select(Article)
     if disabled_sources:
         stmt = stmt.where(Article.source_id.notin_(disabled_sources))
-    stmt = stmt.order_by(Article.published_at.desc().nullslast(), Article.fetched_at.desc()).limit(limit * 4)
+    stmt = stmt.order_by(Article.published_at.desc().nullslast(), Article.fetched_at.desc()).limit(limit * 6)
     rows = db.execute(stmt).scalars().all()
 
     seen_urls: set[str] = set()
     seen_hashes: set[str] = set()
-    candidates: list[Article] = []
+    scored: list[tuple[float, Article]] = []
     for article in rows:
         if article.article_id in blocked_ids:
             continue
@@ -97,47 +111,52 @@ def select_candidates(db: Session, profile: UserProfile, limit: int | None = Non
             continue
         if article.content_hash and article.content_hash in seen_hashes:
             continue
+        hits = _hits_for(article)
+        terms = {h.term.lower() for h in hits}
+        if avoid_terms & terms:
+            continue
         seen_urls.add(article.canonical_url)
         if article.content_hash:
             seen_hashes.add(article.content_hash)
-        candidates.append(article)
+        match, _ = vector.match(hits)
+        scored.append((match, article))
 
-    def interest_score(article: Article) -> float:
-        topics = [t.lower() for t in (article.topics or [])]
-        if not topics:
-            return 0.35
-        return max(float(interests.get(t, 0.0)) for t in topics)
+    scored.sort(key=lambda pair: -pair[0])
+    matched = [a for m, a in scored if m >= 0.3]
+    explore = [a for m, a in scored if m < 0.3]
+    explore_n = max(1, int(limit * settings.explore_ratio)) if scored else 0
 
-    candidates.sort(key=interest_score, reverse=True)
-
-    explore_n = max(1, int(limit * settings.explore_ratio)) if candidates else 0
-    matched = [a for a in candidates if interest_score(a) >= 0.5]
-    explore = [a for a in candidates if interest_score(a) < 0.5]
-
-    picked = matched[: limit - explore_n]
-    picked += explore[:explore_n]
+    picked = matched[: limit - explore_n] + explore[:explore_n]
     if len(picked) < limit:
-        picked_ids = {a.article_id for a in picked}
-        rest = [a for a in candidates if a.article_id not in picked_ids]
-        picked += rest[: limit - len(picked)]
+        chosen = {a.article_id for a in picked}
+        picked += [a for m, a in scored if a.article_id not in chosen][: limit - len(picked)]
     return picked
 
 
 def candidate_payload(articles: list[Article], sources: dict[str, Source]) -> list[dict]:
+    now = utcnow()
     payload = []
     for article in articles:
         source = sources.get(article.source_id)
+        hits = _hits_for(article)
+        age_hours = None
+        if article.published_at:
+            published = article.published_at
+            if published.tzinfo is None:
+                published = published.replace(tzinfo=now.tzinfo)
+            age_hours = round(max(0.0, (now - published).total_seconds() / 3600), 1)
         payload.append(
             {
                 "article_id": article.article_id,
                 "title": article.title,
                 "source": source.name if source else article.source_id,
-                "published_at": article.published_at.isoformat() if article.published_at else None,
+                "age_hours": age_hours,
                 "topics": article.topics or [],
-                "reliability_level": article.reliability_level,
+                "keywords": [hit.term for hit in hits[:5]],
                 "url": article.canonical_url,
                 "image_url": article.image_url,
-                "excerpt": (article.content_excerpt or "")[:400],
+                "excerpt": (article.content_excerpt or "")[:300],
+                "reliability_level": article.reliability_level,
             }
         )
     return payload
@@ -189,7 +208,6 @@ def parse_model_output(raw: str, candidates: dict[str, Article]) -> list[ModelIt
         if len(title) > 120:
             title = title[:120].rstrip()
 
-        # 链接与图片只信库里的，模型给的只用于比对
         url = article.canonical_url
         model_url = (item.get("url") or "").strip()
         if model_url and dedup.normalize_url(model_url) != article.canonical_url:
@@ -221,19 +239,32 @@ def parse_model_output(raw: str, candidates: dict[str, Article]) -> list[ModelIt
     return parsed
 
 
-def _profile_match(item: ModelItem, article: Article, interests: dict) -> tuple[float, str]:
-    """画像匹配同时看模型关键词和文章主题，返回 (匹配度, 命中的词)。"""
+def _merge_keywords(model_words: list[str], hits: list[kwlib.Hit]) -> tuple[list[str], str]:
+    """模型词和本地词库词合并：词库命中的为准，模型补的留作长尾。
 
-    keys = [k.lower() for k in item.keywords]
-    keys += [t.lower() for t in (article.topics or [])]
-    if not keys:
-        return 0.0, ""
-    best_key = max(keys, key=lambda k: float(interests.get(k, 0.0)))
-    return float(interests.get(best_key, 0.0)), best_key
+    返回 (关键词, 主类目)。
+    """
+
+    merged: list[str] = []
+    seen: set[str] = set()
+
+    def add(word: str) -> None:
+        key = word.strip().lower()
+        if not key or key in seen or len(merged) >= MAX_KEYWORDS:
+            return
+        seen.add(key)
+        merged.append(word.strip())
+
+    for hit in hits:
+        add(hit.term)
+    for word in model_words:
+        add(word)
+    category = hits[0].category if hits else "general"
+    return merged, category
 
 
 async def generate_digests(db: Session, model: llm.ModelConfig, limit: int | None = None) -> list[DigestItem]:
-    """生成一批个性化内容：模型只做抽取，排版与排序在本地。"""
+    """生成一批个性化内容：本地算匹配与排序，模型只补权重。"""
 
     limit = limit or settings.digest_batch_size
     profile = get_or_create_profile(db)
@@ -242,45 +273,52 @@ async def generate_digests(db: Session, model: llm.ModelConfig, limit: int | Non
         return []
 
     sources = {s.source_id: s for s in db.execute(select(Source)).scalars().all()}
+    vector = profile_vector(profile)
     payload = candidate_payload(articles, sources)
     messages = prompt.build_messages(profile_payload(profile), payload, limit)
 
-    raw = await llm.chat(model, messages, temperature=0.2, json_mode=True)
+    result = await llm.chat_ex(model, messages, temperature=0.15, json_mode=True)
     by_id = {a.article_id: a for a in articles}
-    items = parse_model_output(raw, by_id)
+    items = parse_model_output(result.text, by_id)
 
-    interests = profile.interests or {}
-    scored: list[compose.ScoredItem] = []
-    matched_terms: dict[str, str] = {}
+    hits_by_id = {article.article_id: _hits_for(article) for article in articles}
+    candidates: list[rank.Candidate] = []
     for item in items:
-        match, matched_term = _profile_match(item, by_id[item.article_id], interests)
-        matched_terms[item.article_id] = matched_term
-        scored.append(
-            compose.ScoredItem(
-                article_id=item.article_id,
-                weight=item.weight,
+        article = by_id[item.article_id]
+        hits = hits_by_id[article.article_id]
+        match, _ = vector.match(hits)
+        keywords, category = _merge_keywords(item.keywords, hits)
+        candidates.append(
+            rank.Candidate(
+                article_id=article.article_id,
+                title=item.title,
+                source_id=article.source_id,
+                category=category,
+                relevance=item.weight,
                 match=match,
-                score=round(0.7 * item.weight + 0.3 * match, 4),
+                fresh=freshness(article.published_at),
+                quality=source_quality(article.reliability_level),
+                keywords=keywords,
+                topics=[str(t) for t in (article.topics or [])],
             )
         )
-    ranked = compose.rank_items(scored, limit=limit, explore_ratio=settings.explore_ratio)
 
+    ordered = rank.rank(candidates, limit=limit, explore_ratio=settings.explore_ratio)
     model_items = {item.article_id: item for item in items}
+
     created: list[DigestItem] = []
-    for entry in ranked:
+    for entry in ordered:
         item = model_items[entry.article_id]
         article = by_id[entry.article_id]
         source = sources.get(article.source_id)
 
         summary = compose.build_summary(article.content_excerpt)
-        category = compose.pick_category(item.keywords, article.topics or [])
-        is_explore = entry.match < 0.3
         reason = compose.build_reason(
-            keywords=item.keywords,
+            keywords=entry.keywords,
             match=entry.match,
-            is_explore=is_explore,
+            is_explore=entry.match < 0.3,
             source_name=source.name if source else "",
-            matched_term=matched_terms.get(article.article_id, ""),
+            matched_term=entry.keywords[0] if entry.keywords else "",
         )
         layout = compose.decide_layout(summary=summary, has_image=bool(item.image_url))
 
@@ -296,7 +334,7 @@ async def generate_digests(db: Session, model: llm.ModelConfig, limit: int | Non
             reliability_level=article.reliability_level,
             evidence_links=[article.canonical_url]
             + list((article.evidence_summary or {}).get("corroborating", [])),
-            keywords=item.keywords,
+            keywords=entry.keywords,
             layout=layout,
             generated_at=utcnow(),
         )
@@ -310,10 +348,7 @@ async def generate_digests(db: Session, model: llm.ModelConfig, limit: int | Non
 
 
 def cached_digests(db: Session, limit: int) -> list[DigestItem]:
-    """缓存优先：先给已有内容，不在滑动时等模型。
-
-    同一篇文章可能被多次生成，这里按 article_id 只保留最新一条。
-    """
+    """缓存优先：先给已有内容，不在滑动时等模型。"""
 
     since = utcnow() - timedelta(hours=settings.regenerate_cooldown_hours)
     rows = (
