@@ -1,0 +1,918 @@
+{
+  "version": 1,
+  "generated_at": "2026-12-04T14:38:47",
+  "sources": [
+    {
+      "name": "Alignment Forum",
+      "url": "https://www.alignmentforum.org/feed.xml",
+      "category": "AI",
+      "lang": "en"
+    },
+    {
+      "name": "Apple Machine Learning",
+      "url": "https://machinelearning.apple.com/rss.xml",
+      "category": "AI",
+      "lang": "en"
+    },
+    {
+      "name": "MarkTechPost",
+      "url": "https://www.marktechpost.com/feed/",
+      "category": "AI",
+      "lang": "en"
+    },
+    {
+      "name": "OpenAI News",
+      "url": "https://openai.com/news/rss.xml",
+      "category": "AI",
+      "lang": "en"
+    },
+    {
+      "name": "TechCrunch AI",
+      "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+      "category": "AI",
+      "lang": "en"
+    },
+    {
+      "name": "The Decoder",
+      "url": "https://the-decoder.com/feed/",
+      "category": "AI",
+      "lang": "en"
+    },
+    {
+      "name": "The Gradient",
+      "url": "https://thegradient.pub/rss/",
+      "category": "AI",
+      "lang": "en"
+    },
+    {
+      "name": "The Verge AI",
+      "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
+      "category": "AI",
+      "lang": "en"
+    },
+    {
+      "name": "量子位",
+      "url": "https://www.qbitai.com/feed",
+      "category": "AI",
+      "lang": "zh"
+    },
+    {
+      "name": "ESPN Cricinfo",
+      "url": "https://www.espncricinfo.com/rss/content/story/feeds/0.xml",
+      "category": "体育",
+      "lang": "en"
+    },
+    {
+      "name": "Sky Sports",
+      "url": "https://www.skysports.com/rss/12040",
+      "category": "体育",
+      "lang": "en"
+    },
+    {
+      "name": "CDC News",
+      "url": "https://tools.cdc.gov/api/v2/resources/media/316422.rss",
+      "category": "健康",
+      "lang": "en"
+    },
+    {
+      "name": "Medical Xpress",
+      "url": "https://medicalxpress.com/rss-feed/",
+      "category": "健康",
+      "lang": "en"
+    },
+    {
+      "name": "NutritionFacts",
+      "url": "https://nutritionfacts.org/feed/",
+      "category": "健康",
+      "lang": "en"
+    },
+    {
+      "name": "Precision Nutrition",
+      "url": "https://www.precisionnutrition.com/feed",
+      "category": "健康",
+      "lang": "en"
+    },
+    {
+      "name": "WHO News",
+      "url": "https://www.who.int/rss-feeds/news-english.xml",
+      "category": "健康",
+      "lang": "en"
+    },
+    {
+      "name": "Fast Company",
+      "url": "https://www.fastcompany.com/rss",
+      "category": "商业",
+      "lang": "en"
+    },
+    {
+      "name": "Fortune",
+      "url": "https://fortune.com/feed/",
+      "category": "商业",
+      "lang": "en"
+    },
+    {
+      "name": "Inc.com",
+      "url": "https://www.inc.com/rss",
+      "category": "商业",
+      "lang": "en"
+    },
+    {
+      "name": "McKinsey Insights",
+      "url": "https://www.mckinsey.com/insights/rss",
+      "category": "商业",
+      "lang": "en"
+    },
+    {
+      "name": "界面 RSS",
+      "url": "https://a.jiemian.com/index.php?m=article&a=rss",
+      "category": "商业",
+      "lang": "zh"
+    },
+    {
+      "name": "钛媒体",
+      "url": "https://www.tmtpost.com/rss.xml",
+      "category": "商业",
+      "lang": "zh"
+    },
+    {
+      "name": "France 24",
+      "url": "https://www.france24.com/en/rss",
+      "category": "国际",
+      "lang": "en"
+    },
+    {
+      "name": "Meduza",
+      "url": "https://meduza.io/rss/en/all",
+      "category": "国际",
+      "lang": "en"
+    },
+    {
+      "name": "NPR News",
+      "url": "https://feeds.npr.org/1001/rss.xml",
+      "category": "国际",
+      "lang": "en"
+    },
+    {
+      "name": "ProPublica",
+      "url": "https://www.propublica.org/feeds/propublica/main",
+      "category": "国际",
+      "lang": "en"
+    },
+    {
+      "name": "VnExpress",
+      "url": "https://e.vnexpress.net/rss/news.rss",
+      "category": "国际",
+      "lang": "en"
+    },
+    {
+      "name": "Amazon Science",
+      "url": "https://www.amazon.science/index.rss",
+      "category": "学术",
+      "lang": "en"
+    },
+    {
+      "name": "BAIR Blog",
+      "url": "http://bair.berkeley.edu/blog/feed.xml",
+      "category": "学术",
+      "lang": "en"
+    },
+    {
+      "name": "Cell",
+      "url": "https://www.cell.com/cell/current.rss",
+      "category": "学术",
+      "lang": "en"
+    },
+    {
+      "name": "Crossref Blog",
+      "url": "https://www.crossref.org/blog/feed.xml",
+      "category": "学术",
+      "lang": "en"
+    },
+    {
+      "name": "Current Biology",
+      "url": "https://www.cell.com/current-biology/current.rss",
+      "category": "学术",
+      "lang": "en"
+    },
+    {
+      "name": "Microsoft Research",
+      "url": "https://www.microsoft.com/en-us/research/feed/",
+      "category": "学术",
+      "lang": "en"
+    },
+    {
+      "name": "Nature Communications",
+      "url": "https://www.nature.com/ncomms.rss",
+      "category": "学术",
+      "lang": "en"
+    },
+    {
+      "name": "Nature Human Behaviour",
+      "url": "https://www.nature.com/nathumbehav.rss",
+      "category": "学术",
+      "lang": "en"
+    },
+    {
+      "name": "Nature Machine Intelligence",
+      "url": "https://www.nature.com/natmachintell.rss",
+      "category": "学术",
+      "lang": "en"
+    },
+    {
+      "name": "OpenAlex Blog",
+      "url": "https://blog.openalex.org/feed",
+      "category": "学术",
+      "lang": "en"
+    },
+    {
+      "name": "PNAS",
+      "url": "https://www.pnas.org/action/showFeed?type=etoc&feed=rss&jc=pnas",
+      "category": "学术",
+      "lang": "en"
+    },
+    {
+      "name": "bioRxiv",
+      "url": "https://connect.biorxiv.org/biorxiv_xml.php?subject=all",
+      "category": "学术",
+      "lang": "en"
+    },
+    {
+      "name": "medRxiv",
+      "url": "https://connect.medrxiv.org/medrxiv_xml.php?subject=all",
+      "category": "学术",
+      "lang": "en"
+    },
+    {
+      "name": "AWS Blog",
+      "url": "https://aws.amazon.com/blogs/aws/feed/",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "Arch Linux News",
+      "url": "https://archlinux.org/feeds/news/",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "Azure Blog",
+      "url": "https://azure.microsoft.com/en-us/blog/feed/",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "CSS-Tricks",
+      "url": "https://css-tricks.com/feed/",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "Cloudflare Blog",
+      "url": "https://blog.cloudflare.com/rss/",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "DEV Community",
+      "url": "https://dev.to/feed",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "Fedora Magazine",
+      "url": "https://fedoramagazine.org/feed/",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "GitHub Blog",
+      "url": "https://github.blog/feed/",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "GitHub Changelog",
+      "url": "https://github.blog/changelog/feed/",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "Google Cloud Blog",
+      "url": "https://cloudblog.withgoogle.com/rss/",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "Hacker News",
+      "url": "https://hnrss.org/frontpage",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "Hacker Noon",
+      "url": "https://hackernoon.com/feed",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "InfoQ",
+      "url": "https://feed.infoq.com/",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "InfoQ 中文",
+      "url": "https://www.infoq.cn/feed",
+      "category": "开发",
+      "lang": "zh"
+    },
+    {
+      "name": "Kubernetes Blog",
+      "url": "https://kubernetes.io/feed.xml",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "LWN.net",
+      "url": "https://lwn.net/headlines/rss",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "Lobsters",
+      "url": "https://lobste.rs/rss",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "Phoronix",
+      "url": "https://www.phoronix.com/rss.php",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "Rust Blog",
+      "url": "https://blog.rust-lang.org/feed.xml",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "Stack Overflow Blog",
+      "url": "https://stackoverflow.blog/feed/",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "The Changelog",
+      "url": "https://changelog.com/feed",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "Ubuntu Blog",
+      "url": "https://ubuntu.com/blog/feed",
+      "category": "开发",
+      "lang": "en"
+    },
+    {
+      "name": "博客园",
+      "url": "https://feed.cnblogs.com/blog/sitehome/rss",
+      "category": "开发",
+      "lang": "zh"
+    },
+    {
+      "name": "开源中国",
+      "url": "https://www.oschina.net/news/rss",
+      "category": "开发",
+      "lang": "zh"
+    },
+    {
+      "name": "美团技术团队",
+      "url": "https://tech.meituan.com/feed/",
+      "category": "开发",
+      "lang": "zh"
+    },
+    {
+      "name": "阮一峰的网络日志",
+      "url": "https://www.ruanyifeng.com/blog/atom.xml",
+      "category": "开发",
+      "lang": "zh"
+    },
+    {
+      "name": "IndieWire",
+      "url": "https://www.indiewire.com/feed/",
+      "category": "影视",
+      "lang": "en"
+    },
+    {
+      "name": "The Hollywood Reporter",
+      "url": "https://www.hollywoodreporter.com/feed/",
+      "category": "影视",
+      "lang": "en"
+    },
+    {
+      "name": "Variety",
+      "url": "https://variety.com/feed/",
+      "category": "影视",
+      "lang": "en"
+    },
+    {
+      "name": "3 Quarks Daily",
+      "url": "https://3quarksdaily.com/feed",
+      "category": "文化",
+      "lang": "en"
+    },
+    {
+      "name": "Aeon",
+      "url": "https://aeon.co/feed.rss",
+      "category": "文化",
+      "lang": "en"
+    },
+    {
+      "name": "Boing Boing",
+      "url": "https://boingboing.net/feed",
+      "category": "文化",
+      "lang": "en"
+    },
+    {
+      "name": "LessWrong",
+      "url": "https://www.lesswrong.com/feed.xml",
+      "category": "文化",
+      "lang": "en"
+    },
+    {
+      "name": "Literary Hub",
+      "url": "https://lithub.com/feed/",
+      "category": "文化",
+      "lang": "en"
+    },
+    {
+      "name": "Smithsonian Magazine",
+      "url": "https://www.smithsonianmag.com/rss/latest_articles/",
+      "category": "文化",
+      "lang": "en"
+    },
+    {
+      "name": "The Marginalian",
+      "url": "https://www.themarginalian.org/feed/",
+      "category": "文化",
+      "lang": "en"
+    },
+    {
+      "name": "The Paris Review",
+      "url": "https://www.theparisreview.org/blog/feed/",
+      "category": "文化",
+      "lang": "en"
+    },
+    {
+      "name": "AFAR",
+      "url": "https://www.afar.com/rss",
+      "category": "旅行",
+      "lang": "en"
+    },
+    {
+      "name": "Atlas Obscura",
+      "url": "https://www.atlasobscura.com/feeds/latest",
+      "category": "旅行",
+      "lang": "en"
+    },
+    {
+      "name": "Condé Nast Traveler",
+      "url": "https://www.cntraveler.com/feed/rss",
+      "category": "旅行",
+      "lang": "en"
+    },
+    {
+      "name": "Nomadic Matt",
+      "url": "https://www.nomadicmatt.com/feed/",
+      "category": "旅行",
+      "lang": "en"
+    },
+    {
+      "name": "Skift",
+      "url": "https://skift.com/feed/",
+      "category": "旅行",
+      "lang": "en"
+    },
+    {
+      "name": "The Points Guy",
+      "url": "https://thepointsguy.com/feed/",
+      "category": "旅行",
+      "lang": "en"
+    },
+    {
+      "name": "Eurogamer",
+      "url": "https://www.eurogamer.net/feed",
+      "category": "游戏",
+      "lang": "en"
+    },
+    {
+      "name": "GameSpot",
+      "url": "https://www.gamespot.com/feeds/mashup/",
+      "category": "游戏",
+      "lang": "en"
+    },
+    {
+      "name": "IGN",
+      "url": "https://feeds.ign.com/ign/all",
+      "category": "游戏",
+      "lang": "en"
+    },
+    {
+      "name": "PC Gamer",
+      "url": "https://www.pcgamer.com/rss/",
+      "category": "游戏",
+      "lang": "en"
+    },
+    {
+      "name": "Rock Paper Shotgun",
+      "url": "https://www.rockpapershotgun.com/feed",
+      "category": "游戏",
+      "lang": "en"
+    },
+    {
+      "name": "VG247",
+      "url": "https://www.vg247.com/feed",
+      "category": "游戏",
+      "lang": "en"
+    },
+    {
+      "name": "机核",
+      "url": "https://www.gcores.com/rss",
+      "category": "游戏",
+      "lang": "zh"
+    },
+    {
+      "name": "游研社",
+      "url": "https://www.yystv.cn/rss/feed",
+      "category": "游戏",
+      "lang": "zh"
+    },
+    {
+      "name": "触乐",
+      "url": "https://www.chuapp.com/feed",
+      "category": "游戏",
+      "lang": "zh"
+    },
+    {
+      "name": "Inside Climate News",
+      "url": "https://insideclimatenews.org/feed/",
+      "category": "环境",
+      "lang": "en"
+    },
+    {
+      "name": "Nature Climate Change",
+      "url": "https://www.nature.com/nclimate.rss",
+      "category": "环境",
+      "lang": "en"
+    },
+    {
+      "name": "Lifehacker",
+      "url": "https://lifehacker.com/rss",
+      "category": "生活",
+      "lang": "en"
+    },
+    {
+      "name": "Zen Habits",
+      "url": "https://zenhabits.net/feed/",
+      "category": "生活",
+      "lang": "en"
+    },
+    {
+      "name": "什么值得买",
+      "url": "https://post.smzdm.com/feed/",
+      "category": "生活",
+      "lang": "zh"
+    },
+    {
+      "name": "小众软件",
+      "url": "https://www.appinn.com/feed/",
+      "category": "生活",
+      "lang": "zh"
+    },
+    {
+      "name": "Tom's Hardware",
+      "url": "https://www.tomshardware.com/feeds/all",
+      "category": "硬件",
+      "lang": "en"
+    },
+    {
+      "name": "Live Science",
+      "url": "https://www.livescience.com/feeds/all",
+      "category": "科学",
+      "lang": "en"
+    },
+    {
+      "name": "NASA Breaking News",
+      "url": "https://www.nasa.gov/rss/dyn/breaking_news.rss",
+      "category": "科学",
+      "lang": "en"
+    },
+    {
+      "name": "Nature",
+      "url": "https://www.nature.com/nature.rss",
+      "category": "科学",
+      "lang": "en"
+    },
+    {
+      "name": "Nautilus",
+      "url": "https://nautil.us/feed/",
+      "category": "科学",
+      "lang": "en"
+    },
+    {
+      "name": "New Scientist",
+      "url": "https://www.newscientist.com/feed/home/",
+      "category": "科学",
+      "lang": "en"
+    },
+    {
+      "name": "Phys.org",
+      "url": "https://phys.org/rss-feed/",
+      "category": "科学",
+      "lang": "en"
+    },
+    {
+      "name": "Quanta Magazine",
+      "url": "https://www.quantamagazine.org/feed/",
+      "category": "科学",
+      "lang": "en"
+    },
+    {
+      "name": "Science",
+      "url": "https://www.science.org/rss/news_current.xml",
+      "category": "科学",
+      "lang": "en"
+    },
+    {
+      "name": "ScienceDaily",
+      "url": "https://www.sciencedaily.com/rss/all.xml",
+      "category": "科学",
+      "lang": "en"
+    },
+    {
+      "name": "Space.com",
+      "url": "https://www.space.com/feeds/all",
+      "category": "科学",
+      "lang": "en"
+    },
+    {
+      "name": "9to5Mac",
+      "url": "https://9to5mac.com/feed/",
+      "category": "科技",
+      "lang": "en"
+    },
+    {
+      "name": "Android Authority",
+      "url": "https://www.androidauthority.com/feed/",
+      "category": "科技",
+      "lang": "en"
+    },
+    {
+      "name": "Ars Technica",
+      "url": "https://feeds.arstechnica.com/arstechnica/index",
+      "category": "科技",
+      "lang": "en"
+    },
+    {
+      "name": "CNET",
+      "url": "https://www.cnet.com/rss/news/",
+      "category": "科技",
+      "lang": "en"
+    },
+    {
+      "name": "GSMArena",
+      "url": "https://www.gsmarena.com/rss-news-reviews.php3",
+      "category": "科技",
+      "lang": "en"
+    },
+    {
+      "name": "IT之家",
+      "url": "https://www.ithome.com/rss/",
+      "category": "科技",
+      "lang": "zh"
+    },
+    {
+      "name": "MacRumors",
+      "url": "https://feeds.macrumors.com/MacRumors-All",
+      "category": "科技",
+      "lang": "en"
+    },
+    {
+      "name": "Solidot",
+      "url": "https://www.solidot.org/index.rss",
+      "category": "科技",
+      "lang": "zh"
+    },
+    {
+      "name": "TechCrunch",
+      "url": "https://techcrunch.com/feed/",
+      "category": "科技",
+      "lang": "en"
+    },
+    {
+      "name": "TechRadar",
+      "url": "https://www.techradar.com/rss",
+      "category": "科技",
+      "lang": "en"
+    },
+    {
+      "name": "TechXplore",
+      "url": "https://techxplore.com/rss-feed/",
+      "category": "科技",
+      "lang": "en"
+    },
+    {
+      "name": "The Verge",
+      "url": "https://www.theverge.com/rss/index.xml",
+      "category": "科技",
+      "lang": "en"
+    },
+    {
+      "name": "Wired",
+      "url": "https://www.wired.com/feed/rss",
+      "category": "科技",
+      "lang": "en"
+    },
+    {
+      "name": "ZDNet",
+      "url": "https://www.zdnet.com/news/rss.xml",
+      "category": "科技",
+      "lang": "en"
+    },
+    {
+      "name": "中关村在线",
+      "url": "https://rss.zol.com.cn/news.xml",
+      "category": "科技",
+      "lang": "zh"
+    },
+    {
+      "name": "人民网科技",
+      "url": "http://www.people.com.cn/rss/it.xml",
+      "category": "科技",
+      "lang": "zh"
+    },
+    {
+      "name": "少数派",
+      "url": "https://sspai.com/feed",
+      "category": "科技",
+      "lang": "zh"
+    },
+    {
+      "name": "新浪科技",
+      "url": "https://rss.sina.com.cn/tech/rollnews.xml",
+      "category": "科技",
+      "lang": "zh"
+    },
+    {
+      "name": "极客公园",
+      "url": "https://www.geekpark.net/rss",
+      "category": "科技",
+      "lang": "zh"
+    },
+    {
+      "name": "爱活网",
+      "url": "https://www.evolife.cn/feed",
+      "category": "科技",
+      "lang": "zh"
+    },
+    {
+      "name": "爱范儿",
+      "url": "https://www.ifanr.com/feed",
+      "category": "科技",
+      "lang": "zh"
+    },
+    {
+      "name": "雷峰网",
+      "url": "https://www.leiphone.com/feed",
+      "category": "科技",
+      "lang": "zh"
+    },
+    {
+      "name": "101 Cookbooks",
+      "url": "https://www.101cookbooks.com/feed",
+      "category": "美食",
+      "lang": "en"
+    },
+    {
+      "name": "Ambitious Kitchen",
+      "url": "https://www.ambitiouskitchen.com/feed/",
+      "category": "美食",
+      "lang": "en"
+    },
+    {
+      "name": "Bon Appétit",
+      "url": "https://www.bonappetit.com/feed/rss",
+      "category": "美食",
+      "lang": "en"
+    },
+    {
+      "name": "Epicurious",
+      "url": "https://www.epicurious.com/feed/rss",
+      "category": "美食",
+      "lang": "en"
+    },
+    {
+      "name": "Love and Lemons",
+      "url": "https://www.loveandlemons.com/feed/",
+      "category": "美食",
+      "lang": "en"
+    },
+    {
+      "name": "Minimalist Baker",
+      "url": "https://minimalistbaker.com/feed/",
+      "category": "美食",
+      "lang": "en"
+    },
+    {
+      "name": "RecipeTin Eats",
+      "url": "https://www.recipetineats.com/feed/",
+      "category": "美食",
+      "lang": "en"
+    },
+    {
+      "name": "Saveur",
+      "url": "https://www.saveur.com/feed/",
+      "category": "美食",
+      "lang": "en"
+    },
+    {
+      "name": "Colossal",
+      "url": "https://www.thisiscolossal.com/feed/",
+      "category": "设计",
+      "lang": "en"
+    },
+    {
+      "name": "Creative Bloq",
+      "url": "https://www.creativebloq.com/feed",
+      "category": "设计",
+      "lang": "en"
+    },
+    {
+      "name": "Dezeen",
+      "url": "https://www.dezeen.com/feed/",
+      "category": "设计",
+      "lang": "en"
+    },
+    {
+      "name": "Smashing Magazine",
+      "url": "https://www.smashingmagazine.com/feed/",
+      "category": "设计",
+      "lang": "en"
+    },
+    {
+      "name": "Wallpaper",
+      "url": "https://www.wallpaper.com/rss",
+      "category": "设计",
+      "lang": "en"
+    },
+    {
+      "name": "Yanko Design",
+      "url": "https://www.yankodesign.com/feed/",
+      "category": "设计",
+      "lang": "en"
+    },
+    {
+      "name": "designboom",
+      "url": "https://www.designboom.com/feed/",
+      "category": "设计",
+      "lang": "en"
+    },
+    {
+      "name": "CNBC",
+      "url": "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+      "category": "财经",
+      "lang": "en"
+    },
+    {
+      "name": "雪球",
+      "url": "https://xueqiu.com/hots/topic/rss",
+      "category": "财经",
+      "lang": "zh"
+    },
+    {
+      "name": "Consequence",
+      "url": "https://consequence.net/feed/",
+      "category": "音乐",
+      "lang": "en"
+    },
+    {
+      "name": "Pitchfork",
+      "url": "https://pitchfork.com/rss/news/",
+      "category": "音乐",
+      "lang": "en"
+    },
+    {
+      "name": "Rolling Stone",
+      "url": "https://www.rollingstone.com/feed/",
+      "category": "音乐",
+      "lang": "en"
+    },
+    {
+      "name": "Stereogum",
+      "url": "https://www.stereogum.com/feed/",
+      "category": "音乐",
+      "lang": "en"
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "generated": "2026-12-04",
+  "items": [
+    {
+      "id": "demo-1",
+      "title": "2026 苹果年度 App 发布：AI 退居幕后，「古法手搓」获大奖",
+      "summary": "刚刚，苹果公布了 2026 年 App Store Awards（App Store 年度大奖）获奖名单。",
+      "body": [
+        "刚刚，苹果公布了 2026 年 App Store Awards（App Store 年度大奖）获奖名单。",
+        "苹果全球编辑团队从 45 款入围作品中，最终选出了 17 款应用和游戏，涵盖 iPhone、iPad、Mac、Vision Pro、Apple Watch、Apple TV 和 Apple Arcade 等平台。",
+        "今年的几款作品依然很有看点：既有一款想让手机拍照找回「相机手感」的摄影应用，也有一款已经发布九年的老牌效率工具。国产游戏《明日方舟：终末地》也拿下了年度 iPad 游戏大奖。",
+        "- 年度 iPhone 游戏：BALL x PIT（Steam 中文名：球比伦战记）",
+        "- 年度 Vision Pro 游戏：Cueva de las Manos（手之洞穴）",
+        "- 年度 Apple Arcade 游戏：PowerWash Simulator（冲就完事模拟器）",
+        "去年的年度应用，几乎每一款都在展示 AI 能替人干多少活。今年虽然也能看到 Siri AI 的身影，但苹果选出来的这几款应用，显然把更多重心放在了交互手感和具体使用场景上。",
+        "这几年，手机厂商在影像上卷得越来越厉害，但也有不少人开始怀念以前的数码相机，甚至是十几年前的 CCD。",
+        "除了照片本身的质感，用相机拍照的过程也是一种乐趣：转动拨轮、调整参数、按下快门，都是手机原生相机很难还原的体验。",
+        "今年的年度 iPhone 应用 (Not Boring) Camera，就想在手机上把这种乐趣找回来。",
+        "图｜(Not Boring) Camera 的 3D 相机界面｜Not Boring Software",
+        "打开这款 App，你会看到一个颇为精致的 3D 相机界面。开发者 Andy Allen 此前先用 Blender 做 3D 建模，最后像做一款 3D 游戏一样把它打了出来。"
+      ],
+      "category": "AI",
+      "source": "爱范儿",
+      "url": "https://www.ifanr.com/1698237?utm_source=rss&utm_medium=rss&utm_campaign",
+      "image": "assets/demo/img/n1.jpg",
+      "published": "Thu, 03 Dec 2026 16:11:51 +0000"
+    },
+    {
+      "id": "demo-2",
+      "title": "新王 MiniMax M4 突袭！3T，谁说国模掉队了？",
+      "summary": "就在刚刚，MiniMax 正式发布新一代旗舰模型 MiniMax M4，并宣布将在几周后正式开源。",
+      "body": [
+        "就在刚刚，MiniMax 正式发布新一代旗舰模型 MiniMax M4，并宣布将在几周后正式开源。",
+        "在我们的测试中，M4 的整体智力水平超越了此前的国产模型 SOTA，特别是在前端相关的代码能力方面，可以正面看齐 GPT 6.2、Opus 5.5 等海外前沿模型。",
+        "模型本身够强就已经很能打了，更惊喜的是，顶着 3T 的大体格，M4 的推理效率都能够和国产千亿级开源模型打了个平手（覆盖了多种不同 Agentic Loop，峰谷时段都有），价格更是直接卷到了 Flash 档位。",
+        "不过参数和榜单只是参照，模型到底能不能打，还得拉到实战里遛一遛？我们提前拿到了 M4 使用权限，专挑最难、最容易翻车的各种大场景，对它狠狠拷打了一遍。",
+        "先看一辆会飞的重庆出租车，灵感参考了 @mrdoob 此前打造的 Slop New York 游戏。",
+        "这个案例的难点在于「既要又要」：既要纯靠 Three.js 程序化生成高密度纽约街区、时代广场发光广告牌和帝国大厦，又要同时塞进陆地漂移和垂直起降两套物理系统，稍有不慎就会碰撞失灵或直接穿模。",
+        "黄色车体在街头甩尾留痕，按下起飞键瞬间，车底喷口喷出浓密白烟。粒子层次很稳，降落在摩天大楼楼顶也没出现常见的穿模问题。",
+        "纯代码程序化生成的未来巨城 GIGACITY，自带 HUD 第一人称驾驶舱等多种机位，打开瞬间真有种在玩独立赛博游戏的错觉；",
+        "准备穿越山谷的写实复古蒸汽列车，不仅支持车外运镜与内饰无缝切换，更让人惊喜的是，M4 连同步生成的音效都一并包办了，火车行进的机械节奏和环境音质感相当扎实，完全不是廉价的电子噪音。",
+        "灵感参考博主 @scottstts 打造的中式云海宫阙，传统飞檐斗拱和层叠殿宇向来是纯代码建模的噩梦，M4 却靠参数化几何拼装还原出了古建韵味。",
+        "拿孔明灯来说，灯笼纸透光渐变很细腻，输入心愿放飞专属灯笼的交互也很顺滑；庞大建筑场景也稳住了高帧率，光影和建筑比例在线，没有出现很多模型常犯的贴图错乱。",
+        "不过有一说一，实测下来 M4 也不是全无短板。在涉及人物构建的前端案例里，M4 的完成度还有待提升，尤其是脸部建模不是特别精细。"
+      ],
+      "category": "AI",
+      "source": "爱范儿",
+      "url": "https://www.ifanr.com/1698206?utm_source=rss&utm_medium=rss&utm_campaign",
+      "image": "assets/demo/img/n2.jpg",
+      "published": "Thu, 03 Dec 2026 15:43:28 +0000"
+    },
+    {
+      "id": "demo-3",
+      "title": "Epic 喜加一：《Strange Antiquities》游戏免费领，探索神秘文物揭开谜团",
+      "summary": "IT之家 12 月 4 日消息，Epic 游戏商城本周免费赠送的游戏为《Strange Antiquities》，玩家现可前往 Epic 游戏商城领取。",
+      "body": [
+        "IT之家 12 月 4 日消息，Epic 游戏商城本周免费赠送的游戏为《Strange Antiquities》，玩家现可前往 Epic 游戏商城领取。",
+        "《Strange Antiquities》是一款以 Undermere 为背景的神秘题材游戏。玩家将扮演一名神秘学术士学徒，探索各种神秘文物，辨别具有魔法力量的物品，并帮助当地居民解决问题，逐步揭开小镇隐藏的黑暗谜团。",
+        "作为《Strange Horticulture》的续作，《Strange Antiquities》延续了前作的神秘学主题，加入探索和解谜等元素，玩家需要通过调查寻找线索，发现隐藏在小镇中的秘密。"
+      ],
+      "category": "科技",
+      "source": "IT之家",
+      "url": "https://www.ithome.com/1/036/671.htm",
+      "image": "",
+      "published": "Thu, 03 Dec 2026 16:00:12 GMT"
+    },
+    {
+      "id": "demo-4",
+      "title": "英特尔发布 Arc Pro B65 Super 工作站显卡：32GB 显存，最高 2.75GHz",
+      "summary": "IT之家 12 月 3 日消息，英特尔宣布推出全新 Arc Pro B65 Super 工作站显卡。该产品在保留标准版 Arc Pro B65 核心配置的基础上，提高了图形频率和功耗上限，以提供更高的图形及 AI 推理性能。",
+      "body": [
+        "IT之家 12 月 3 日消息，英特尔宣布推出全新 Arc Pro B65 Super 工作站显卡。该产品在保留标准版 Arc Pro B65 核心配置的基础上，提高了图形频率和功耗上限，以提供更高的图形及 AI 推理性能。",
+        "英特尔 Arc Pro B65 Super 最高速频率达 2.75GHz，高于标准版 Arc Pro B65 的 2.4GHz；功耗上限（TBP）则从 200W 提升至 260W。",
+        "核心硬件方面，该显卡配备 20 个 Xe2 核心和 32GB GDDR6 显存，显存带宽最高可达 608GB/s，与标准版 Arc Pro B65 保持一致。",
+        "英特尔表示，提高图形频率后，Arc Pro B65 Super 的 AI 推理性能最高可达到 Arc Pro B70 的 91%。",
+        "英特尔数据中心事业部 AI 产品与市场推广副总裁 Anil Nanduri 表示，Arc Pro B65 Super 释放了芯片在工作站使用场景下已有的额外性能，为客户提供性能更高的 32GB 显存显卡，同时允许合作伙伴根据增强后的工作参数，灵活设计供电和散热方案。",
+        "Arc Pro B65 Super 将通过英特尔 AIB 合作伙伴推出，合作伙伴可以基于该平台设计功耗最高为 260W 的显卡产品。相关产品将于 2026 年 12 月 3 日起上市，具体售价取决于最终型号配置。"
+      ],
+      "category": "科技",
+      "source": "IT之家",
+      "url": "https://www.ithome.com/1/036/669.htm",
+      "image": "",
+      "published": "Thu, 03 Dec 2026 15:56:51 GMT"
+    },
+    {
+      "id": "demo-5",
+      "title": "又一年 App Store Awards 年度应用揭晓，我们和获奖开发者聊了聊",
+      "summary": "又到年末，一年一度的 2026 年 App Store Awards 年度应用大奖如期而至。今年，中国大陆地区的 App Store 编辑从 19 款入围作品中选出了五款，四个 app 奖项分属 iPhone、iPad、Mac 和 Apple Vision Pro，游戏奖项则同时涵盖了 iPhone",
+      "body": [
+        "又到年末，一年一度的 2026 年 App Store Awards 年度应用大奖如期而至。今年，中国大陆地区的 App Store 编辑从 19 款入围作品中选出了五款，四个 app 奖项分属 iPhone、iPad、Mac 和 Apple Vision Pro，游戏奖项则同时涵盖了 iPhone 与 iPad。",
+        "- 年度 iPhone App：(Not Boring) Camera，用带有声音和触感反馈的三维界面模拟实体相机的操作，也可以用 SuperRAW 拍出保留自然颗粒的照片。",
+        "- 年度 iPad App：Mockup，在设备模板里用 Apple Pencil 画出 app 或网站的界面，再拖入可复用的组件，做成可以点按预览的原型。",
+        "- 年度 Mac App：Things，把手头的事按项目整理，给待办定好日期，再到「今天」列表里一起查看当天的待办和日历事件。",
+        "- 年度 Apple Watch App（外区）：Bevel，结合睡眠、训练负荷和恢复状态，帮助用户安排当天训练。",
+        "- 年度 Apple Vision Pro App：Museas，虚拟现实博物馆，跟着语音导览走进由画作延展出的场景。",
+        "- 年度 Apple TV App（外区）：Letterboxd，在电视上浏览朋友和影评人推荐的电影，挑选想看的影片。",
+        "- 年度 iPhone 游戏（外区）：BALL x PIT，用反弹的小球击退敌人，再把从深坑里带回来的资源用来重建城镇。",
+        "- 年度 iPhone 与 iPad 游戏1：《明日方舟：终末地》，扮演终末地工业的管理员，带领干员探索塔卫二，在荒野里收集资源、搭建自动化产线。",
+        "- 年度 Mac 游戏（外区）：Big Walk，和朋友在开阔的野外一起找路、解谜。",
+        "- 年度 Arcade 游戏（外区）：PowerWash Simulator，拿起高压水枪，清洗积在车辆和建筑上的污垢。",
+        "- 年度 Apple Vision Pro 游戏（外区）：Cueva de las Manos，把手影投到洞穴壁画上，用推动画里的动物并解开墙上的谜题。"
+      ],
+      "category": "数字生活",
+      "source": "少数派",
+      "url": "https://sspai.com/post/119984",
+      "image": "",
+      "published": "Thu, 03 Dec 2026 22:05:35 +0800"
+    },
+    {
+      "id": "demo-6",
+      "title": "Xbox’s next Halo game is being built by Fortnite and Call of Duty veterans",
+      "summary": "Activision is revealing the new studio that will create the next flagship installment in the Halo franchise. Methodical Games is now joining Activisio",
+      "body": [
+        "Activision is revealing the new studio that will create the next flagship installment in the Halo franchise. Methodical Games is now joining Activision as a dedicated Halo studio, after originally being founded in 2022 to build multiplayer action-adventure games.",
+        "Xbox’s next Halo game is being built by Fortnite and Call of Duty veterans",
+        "Methodical Games is joining Activision as its dedicated Halo studio.",
+        "“From the beginning, our commitment has been to assemble a purpose-built team to shape the future of Halo,” says Rob Kostich, president of Activision. “The Methodical Games team brings together industry veterans known for gameplay and player experiences that have defined generations.”",
+        "The Raleigh, North Carolina-based studio was originally founded by nine industry veterans who have worked on Fortnite, Apex Legends, and Call of Duty. Frank Gigliotti, the studio head at Methodical Games, previously helped craft Call of Duty’s gameplay mechanics during eight years of overseeing gameplay engineering at Infinity Ward. He was also a founding member at Respawn Entertainment, where he led gameplay engineering on Titanfall, and he was previously an engineering fellow at Epic Games as part of a small team that created Fortnite.",
+        "“We want to make a game worthy of the Halo legacy,” Gigliotti says. “We appreciate Activision’s trust in our team, and we’re excited to work with them to make a Halo game for all the longtime fans and for a new generation of gamers.”",
+        "It’s not clear what will happen to Methodical Games’ existing work on what was once billed as “the next great multiplayer game,” but the studio is now part of Activision and will be free to craft its own vision for Halo and lead development independently. On paper, the studio’s top engineers, designers, and artists have more than enough experience to lead Halo in a new direction.",
+        "Xbox chief content officer Matt Booty revealed in September that Activision would be developing the next Halo game, and that Halo Studios was being reduced to a support studio for “the Halo community and games in-market.” As part of a massive restructuring of its Xbox studios, Microsoft also laid off a number of Halo Studios employees. Microsoft is also planning to eliminate a total of around 20 percent of Xbox jobs by the end of the financial year in July 2027.",
+        "Halo fans have been eagerly waiting to hear what would follow 2021’s Halo Infinite, especially after Xbox released its Halo: Campaign Evolved remake earlier this year. Activision says it’s now focused on “creating the best Halo game in history,” but there’s no commitment on when this new game will arrive. “We’re excited to get started with Methodical Games and look forward to sharing the journey with the community when the time is right,” says Activision."
+      ],
+      "category": "科技",
+      "source": "The Verge",
+      "url": "https://www.theverge.com/news/1049267/activision-next-halo-game-methodical-games-xbox",
+      "image": "assets/demo/img/n6.jpg",
+      "published": "2026-12-03T12:05:00-05:00"
+    }
+  ]
+}

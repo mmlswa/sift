@@ -2,100 +2,260 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../models/digest_item.dart';
+import '../theme.dart';
 
-/// 一条内容卡片，走杂志式排版：
-/// 只有分类 / 来源 / 标题 / 摘要 / 关键词，不放时间、可信度、推荐理由和按钮，
-/// 层级全靠字号、字重、字距和两条细分隔线建立。
+/// 一条内容卡片。
 ///
-/// `compact = false`：一整屏；`compact = true`：半屏（同屏两条时）。
+/// 版式借了杂志内页的骨架：顶部一条很细的来源/时间，正文先标题后摘要，
+/// 推荐理由单独一行，底部才是关键词和收藏状态。无图内容不再放巨型关键词
+/// 水印，也不重复关键词，而是把正文整块居中，留白只做呼吸，不抢内容。
 class ArticleCard extends StatelessWidget {
   const ArticleCard({
     super.key,
     required this.item,
     this.onTap,
     this.compact = false,
-    this.ordinal = 0,
+    this.saved = false,
+    this.readLater = false,
+    this.opinion,
   });
 
   final DigestItem item;
   final VoidCallback? onTap;
   final bool compact;
-  final int ordinal;
+  final bool saved;
+  final bool readLater;
 
-  static const _ink = Color(0xFF101010);
-  static const _body = Color(0xFF4A4A4A);
-  static const _meta = Color(0xFF8E8E8E);
-  static const _hair = Color(0xFFE7E4DE);
+  /// like / dislike。为空表示还没表态。
+  final String? opinion;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: compact ? _buildCompact() : _buildFull(),
+      child: SizedBox.expand(
+        child: compact ? _buildCompact() : _buildFull(),
+      ),
+    );
+  }
+
+  List<String> get _keywords =>
+      item.keywords.where((e) => e.trim().isNotEmpty).toList();
+
+  String get _category {
+    final value = item.category.trim();
+    return value.isEmpty ? '综合' : value;
+  }
+
+  String get _timeLabel {
+    final time = item.publishedAt;
+    if (time == null) return '';
+    final diff = DateTime.now().difference(time);
+    if (diff.inMinutes < 5) return '刚刚';
+    if (diff.inHours < 1) return '${diff.inMinutes} 分钟前';
+    if (diff.inHours < 24) return '${diff.inHours} 小时前';
+    if (diff.inDays < 7) return '${diff.inDays} 天前';
+    return '${time.month} 月 ${time.day} 日';
+  }
+
+  Widget _metaRow() {
+    final time = _timeLabel;
+    return Row(
+      children: [
+        Text(
+          _category.toUpperCase(),
+          maxLines: 1,
+          style: siftText(
+            size: 9.5,
+            weight: FontWeight.w700,
+            spacing: 1.8,
+            height: 1.1,
+            color: kInk,
+          ),
+        ),
+        const _Dot(),
+        Flexible(
+          child: Text(
+            item.sourceName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: siftText(
+              size: 10.5,
+              spacing: 0.2,
+              height: 1.1,
+              color: kSecondary,
+            ),
+          ),
+        ),
+        if (time.isNotEmpty) ...[
+          const _Dot(),
+          Text(
+            time,
+            style: siftText(size: 10.5, height: 1.1, color: kTertiary),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _reasonLine() {
+    final reason = item.recommendationReason.trim();
+    if (reason.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 3,
+            height: 3,
+            margin: const EdgeInsets.only(top: 6),
+            decoration: const BoxDecoration(
+              color: kAccent,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              reason,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: siftText(
+                size: 11.5,
+                height: 1.5,
+                color: kTertiary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _footer() {
+    final tags = _keywords.take(3).map((e) => '# $e').join('   ');
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              tags.isEmpty ? '# 新鲜事' : tags,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: siftText(
+                size: 10.5,
+                height: 1.2,
+                spacing: 0.1,
+                color: kTertiary,
+              ),
+            ),
+          ),
+          if (opinion == 'like')
+            const _StateMark('已赞', Icons.thumb_up_outlined),
+          if (opinion == 'dislike')
+            const _StateMark('少推', Icons.thumb_down_outlined),
+          if (saved) const _StateMark('收藏', Icons.bookmark_border),
+          if (readLater) const _StateMark('稍后', Icons.schedule),
+        ],
+      ),
     );
   }
 
   Widget _buildFull() {
     final hasImage = item.imageUrl.isNotEmpty;
+    final title = Text(
+      item.personalizedTitle,
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
+      style: siftText(
+        size: 30,
+        damp: 0.5,
+        height: 1.2,
+        spacing: -0.8,
+        weight: FontWeight.w700,
+        color: kInk,
+      ),
+    );
+    final rule = Container(width: 26, height: 2, color: kInk);
+
+    if (hasImage) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _metaRow(),
+            const SizedBox(height: 8),
+            Container(height: 1, color: kHairline),
+            const SizedBox(height: 14),
+            Expanded(
+              flex: 10,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: _Cover(url: item.imageUrl, width: double.infinity),
+              ),
+            ),
+            const SizedBox(height: 18),
+            title,
+            const SizedBox(height: 10),
+            rule,
+            const SizedBox(height: 12),
+            Text(
+              item.summary,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: siftText(size: 15.5, height: 1.72, color: kSecondary),
+            ),
+            _reasonLine(),
+            _footer(),
+          ],
+        ),
+      );
+    }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 14, 28, 30),
+      padding: const EdgeInsets.fromLTRB(24, 14, 24, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _MetaLine(item: item, trailing: ordinal > 0 ? _no : null),
-          const SizedBox(height: 14),
-          Container(height: 1, color: _hair),
-          SizedBox(height: hasImage ? 18 : 26),
-          if (hasImage)
-            Expanded(
-              flex: 6,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(2),
-                child: CachedNetworkImage(
-                  imageUrl: item.imageUrl,
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                  placeholder: (_, __) => Container(color: const Color(0xFFEFEDE8)),
-                  errorWidget: (_, __, ___) => Container(color: const Color(0xFFEFEDE8)),
+          _metaRow(),
+          const SizedBox(height: 8),
+          Container(height: 1, color: kHairline),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const NeverScrollableScrollPhysics(),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      title,
+                      const SizedBox(height: 12),
+                      rule,
+                      const SizedBox(height: 14),
+                      Text(
+                        item.summary,
+                        maxLines: 8,
+                        overflow: TextOverflow.ellipsis,
+                        style: siftText(
+                          size: 15.5,
+                          height: 1.72,
+                          color: kSecondary,
+                        ),
+                      ),
+                      _reasonLine(),
+                    ],
+                  ),
                 ),
               ),
-            )
-          else
-            const Spacer(flex: 2),
-          SizedBox(height: hasImage ? 26 : 10),
-          Text(
-            item.personalizedTitle,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 31,
-              height: 1.18,
-              letterSpacing: -0.9,
-              fontWeight: FontWeight.w700,
-              color: _ink,
             ),
           ),
-          const SizedBox(height: 16),
-          Container(width: 26, height: 2, color: _ink),
-          const SizedBox(height: 14),
-          Flexible(
-            flex: hasImage ? 3 : 6,
-            child: Text(
-              item.summary,
-              maxLines: hasImage ? 5 : 9,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 15, height: 1.95, color: _body),
-            ),
-          ),
-          if (item.keywords.isNotEmpty) ...[
-            const SizedBox(height: 18),
-            Text(
-              item.keywords.take(3).join(' / '),
-              style: const TextStyle(fontSize: 11, letterSpacing: 1.2, color: _meta),
-            ),
-          ],
+          _footer(),
         ],
       ),
     );
@@ -103,63 +263,59 @@ class ArticleCard extends StatelessWidget {
 
   Widget _buildCompact() {
     final hasImage = item.imageUrl.isNotEmpty;
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          item.personalizedTitle,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: siftText(
+            size: 21,
+            damp: 0.5,
+            height: 1.3,
+            spacing: -0.3,
+            weight: FontWeight.w700,
+            color: kInk,
+          ),
+        ),
+        const SizedBox(height: 7),
+        Expanded(
+          child: Text(
+            item.summary,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: siftText(size: 14, height: 1.65, color: kSecondary),
+          ),
+        ),
+        _footer(),
+      ],
+    );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 18, 28, 18),
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _MetaLine(item: item, trailing: ordinal > 0 ? _no : null),
-          const SizedBox(height: 12),
-          Container(height: 1, color: _hair),
-          const SizedBox(height: 14),
+          _metaRow(),
+          const SizedBox(height: 7),
+          Container(height: 1, color: kHairline),
+          const SizedBox(height: 9),
           Expanded(
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.personalizedTitle,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          height: 1.34,
-                          letterSpacing: -0.4,
-                          fontWeight: FontWeight.w700,
-                          color: _ink,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        item.summary,
-                        maxLines: 4,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 14, height: 1.85, color: _body),
-                      ),
-                      const Spacer(),
-                      if (item.keywords.isNotEmpty)
-                        Text(
-                          item.keywords.take(3).join(' / '),
-                          style: const TextStyle(fontSize: 10.5, letterSpacing: 1.1, color: _meta),
-                        ),
-                    ],
-                  ),
-                ),
+                Expanded(child: body),
                 if (hasImage) ...[
-                  const SizedBox(width: 16),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: CachedNetworkImage(
-                      imageUrl: item.imageUrl,
-                      width: 84,
-                      height: 84,
-                      fit: BoxFit.cover,
-                      placeholder: (_, __) => Container(width: 84, height: 84, color: const Color(0xFFEFEDE8)),
-                      errorWidget: (_, __, ___) => Container(width: 84, height: 84, color: const Color(0xFFEFEDE8)),
+                  const SizedBox(width: 14),
+                  SizedBox(
+                    width: 88,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: _Cover(
+                        url: item.imageUrl,
+                        width: double.infinity,
+                      ),
                     ),
                   ),
                 ],
@@ -170,53 +326,73 @@ class ArticleCard extends StatelessWidget {
       ),
     );
   }
-
-  String get _no => 'No.${ordinal.toString().padLeft(2, '0')}';
 }
 
-/// 卡片顶部一行：左边分类，右边序号。
-class _MetaLine extends StatelessWidget {
-  const _MetaLine({required this.item, this.trailing});
-
-  final DigestItem item;
-  final String? trailing;
+class _Dot extends StatelessWidget {
+  const _Dot();
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Text(
-          item.category.isEmpty ? 'SIFT' : item.category.toUpperCase(),
-          style: const TextStyle(
-            fontSize: 10.5,
-            height: 1.2,
-            letterSpacing: 2.6,
-            fontWeight: FontWeight.w700,
-            color: ArticleCard._ink,
-          ),
-        ),
-        if (item.sourceName.isNotEmpty) ...[
-          const SizedBox(width: 8),
+    return Container(
+      width: 2.5,
+      height: 2.5,
+      margin: const EdgeInsets.symmetric(horizontal: 7),
+      decoration: const BoxDecoration(color: kHairline, shape: BoxShape.circle),
+    );
+  }
+}
+
+class _StateMark extends StatelessWidget {
+  const _StateMark(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 10),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: kSecondary),
+          const SizedBox(width: 3),
           Text(
-            '·',
-            style: const TextStyle(fontSize: 10.5, color: Color(0xFFC2C2C2)),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              item.sourceName,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 10.5, letterSpacing: 0.4, color: ArticleCard._meta),
-            ),
+            label,
+            style: siftText(size: 9.5, height: 1.2, color: kSecondary),
           ),
         ],
-        const Spacer(),
-        if (trailing != null)
-          Text(
-            trailing!,
-            style: const TextStyle(fontSize: 10.5, letterSpacing: 1.6, color: ArticleCard._meta),
-          ),
-      ],
+      ),
+    );
+  }
+}
+
+/// 配图：本地演示用 asset，线上内容用缓存网络图。
+class _Cover extends StatelessWidget {
+  const _Cover({required this.url, this.width});
+
+  final String url;
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) {
+    if (url.startsWith('assets/')) {
+      return Image.asset(
+        url,
+        width: width,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) =>
+            Container(width: width, color: const Color(0xFFF0F0F2)),
+      );
+    }
+    return CachedNetworkImage(
+      imageUrl: url,
+      width: width,
+      fit: BoxFit.cover,
+      placeholder: (_, __) =>
+          Container(width: width, color: const Color(0xFFF0F0F2)),
+      errorWidget: (_, __, ___) =>
+          Container(width: width, color: const Color(0xFFF0F0F2)),
     );
   }
 }

@@ -4,10 +4,14 @@ import 'package:path_provider/path_provider.dart';
 
 /// 本地缓存：把最近一次成功的 `/api/feed` 原样存盘。
 ///
-/// 目的只有一个——断网或后端不可达时，打开 App 仍有内容可读。
+/// 推荐、探索各存一份，互不覆盖；断网或后端不可达时打开仍有内容可读。
 /// 缓存失败不影响主流程，所有异常静默吞掉。
 class FeedCache {
-  static const _fileName = 'feed_cache.json';
+  FeedCache({this.mode = 'recommend'});
+
+  final String mode;
+
+  String get _fileName => 'feed_cache_$mode.json';
 
   Future<File> _file() async {
     final dir = await getApplicationSupportDirectory();
@@ -32,6 +36,18 @@ class FeedCache {
       return body.isEmpty ? null : body;
     } catch (_) {
       return null;
+    }
+  }
+
+  static Future<void> clearAll() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      for (final mode in ['recommend', 'explore']) {
+        final file = File('${dir.path}/feed_cache_$mode.json');
+        if (await file.exists()) await file.delete();
+      }
+    } catch (_) {
+      // 清不掉也不算错误
     }
   }
 }

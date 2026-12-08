@@ -1,0 +1,110 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sift/services/image_extractor.dart';
+
+void main() {
+  group('ImageExtractor', () {
+    test('prefers a large media:content over a thumbnail', () {
+      const block = '''
+        <media:thumbnail url="https://cdn.example.com/thumb.jpg" width="120" height="90" />
+        <media:content url="https://cdn.example.com/cover.jpg" width="1200" height="630" type="image/jpeg" />
+      ''';
+      expect(
+        ImageExtractor.fromFeedBlock(block, 'https://example.com/post/1'),
+        'https://cdn.example.com/cover.jpg',
+      );
+    });
+
+    test('resolves relative and protocol-relative image URLs', () {
+      const block = '<img src="/img/hero.webp" width="960" height="540">';
+      expect(
+        ImageExtractor.fromFeedBlock(block, 'https://example.com/post/1'),
+        'https://example.com/img/hero.webp',
+      );
+      expect(
+        ImageExtractor.resolveUrl(
+            'https://example.com/post/1', '//cdn.example.com/a.png'),
+        'https://cdn.example.com/a.png',
+      );
+      expect(
+        ImageExtractor.resolveUrl(
+            'http://example.com/post/1', '//cdn.example.com/a.png'),
+        'http://cdn.example.com/a.png',
+      );
+    });
+
+    test('keeps an http image host instead of forcing https', () {
+      expect(
+        ImageExtractor.resolveUrl(
+            'http://example.com/post/1', 'http://img.example.com/a.jpg'),
+        'http://img.example.com/a.jpg',
+      );
+    });
+
+    test('reads escaped inline images and srcset', () {
+      const block = '''
+        &lt;img src="/fallback.jpg" srcset="/small.jpg 320w, /large.jpg 1280w"&gt;
+      ''';
+      expect(
+        ImageExtractor.fromFeedBlock(block, 'https://example.com/post/1'),
+        'https://example.com/large.jpg',
+      );
+    });
+
+    test('reads an Atom enclosure link and ignores a logo', () {
+      const block = '''
+        <link rel="enclosure" type="image/jpeg" href="https://cdn.example.com/photo.jpg" />
+        <img src="https://cdn.example.com/logo.png" width="1200" height="800">
+      ''';
+      expect(
+        ImageExtractor.fromFeedBlock(block, 'https://example.com/post/1'),
+        'https://cdn.example.com/photo.jpg',
+      );
+    });
+
+    test('prefers Open Graph over inline article images', () {
+      const html = '''
+        <html><head>
+        <meta property="og:image" content="https://cdn.example.com/og.jpg" />
+        </head><body>
+        <img src="/body.jpg" width="1200" height="800">
+        </body></html>
+      ''';
+      expect(
+        ImageExtractor.fromHtml(html, 'https://example.com/post/1'),
+        'https://cdn.example.com/og.jpg',
+      );
+    });
+
+    test('decodes ampersands and ignores data URLs', () {
+      const html = '''
+        <meta property="og:image" content="https://cdn.example.com/a.jpg?x=1&amp;y=2" />
+        <img src="data:image/gif;base64,AAAA">
+      ''';
+      expect(
+        ImageExtractor.fromHtml(html, 'https://example.com/post/1'),
+        'https://cdn.example.com/a.jpg?x=1&y=2',
+      );
+    });
+
+    test('fetches a cover from an article page', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) {
+        request.response.headers.contentType = ContentType.html;
+        request.response.write('''
+          <html><head>
+          <meta property="og:image" content="/media/cover.webp" />
+          </head></html>
+        ''');
+        request.response.close();
+      });
+      addTearDown(() => server.close(force: true));
+      final url = 'http://127.0.0.1:${server.port}/post/1';
+      expect(
+        await ImageExtractor.instance.fetchCover(url),
+        'http://127.0.0.1:${server.port}/media/cover.webp',
+      );
+    });
+  });
+}

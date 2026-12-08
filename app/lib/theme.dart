@@ -1,48 +1,79 @@
 import 'package:flutter/material.dart';
 
-/// 视觉方向参考高品质数字杂志：留白、清晰字级、克制动效。
+import 'services/settings.dart';
+
+/// 版式参考苹果官网：
+/// 单一无衬线字族、超大标题配收紧字距、宽松行高，
+/// 灰阶只用 #1d1d1f / #6e6e73 / #86868b / #d2d2d7，
+/// 纸面近白 #fbfbfd，强调色只用一处 #0071e3。
+const kInk = Color(0xFF1D1D1F);
+const kSecondary = Color(0xFF6E6E73);
+const kTertiary = Color(0xFF86868B);
+const kHairline = Color(0xFFD2D2D7);
+const kPaper = Color(0xFFFBFBFD);
+const kAccent = Color(0xFF0071E3);
+const kFont = 'NotoSansSC';
+
+/// 字号缩放系数来自设置页，全局只读这一份。
+double get siftScale => AppSettings.instance.textScale;
+
+/// 按设置缩放字号。`damp` 用来给标题降权：
+/// 标题本来就有 31pt，跟着放大会先撑破版面，所以只吃一半。
+double siftSize(double base, {double damp = 1}) =>
+    base * (1 + (siftScale - 1) * damp);
+
+/// 统一字体工厂，避免各处 TextStyle 漏掉字族回落到系统字体。
+TextStyle siftText({
+  double size = 17,
+  FontWeight weight = FontWeight.w400,
+  double height = 1.6,
+  double? spacing,
+  Color color = kInk,
+  double damp = 1,
+}) =>
+    TextStyle(
+      fontFamily: kFont,
+      fontSize: siftSize(size, damp: damp),
+      fontWeight: weight,
+      height: height,
+      letterSpacing: spacing,
+      color: color,
+    );
+
 ThemeData buildSiftTheme() {
-  const seed = Color(0xFF1A1A1A);
   final base = ThemeData(
     useMaterial3: true,
-    colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.light),
-    scaffoldBackgroundColor: const Color(0xFFFAF8F3),
+    fontFamily: kFont,
+    colorScheme:
+        ColorScheme.fromSeed(seedColor: kInk, brightness: Brightness.light),
+    scaffoldBackgroundColor: kPaper,
   );
 
   return base.copyWith(
     textTheme: base.textTheme.copyWith(
-      displaySmall: const TextStyle(
-        fontSize: 30,
-        height: 1.25,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.4,
-        color: Color(0xFF101010),
-      ),
-      titleLarge: const TextStyle(
-        fontSize: 20,
-        height: 1.5,
-        fontWeight: FontWeight.w500,
-        color: Color(0xFF1A1A1A),
-      ),
-      bodyLarge: const TextStyle(fontSize: 15, height: 1.95, color: Color(0xFF4A4A4A)),
-      bodyMedium: const TextStyle(fontSize: 13.5, height: 1.7, color: Color(0xFF6E6E6E)),
-      labelSmall: const TextStyle(
-        fontSize: 11,
-        height: 1.2,
-        letterSpacing: 1.6,
-        fontWeight: FontWeight.w600,
-        color: Color(0xFF8A8A8A),
-      ),
+      displaySmall: siftText(
+          size: 34, weight: FontWeight.w700, height: 1.12, spacing: -1.0),
+      titleLarge: siftText(
+          size: 22, weight: FontWeight.w600, height: 1.3, spacing: -0.4),
+      bodyLarge: siftText(size: 17, height: 1.7, color: kInk),
+      bodyMedium: siftText(size: 15, height: 1.65, color: kSecondary),
+      labelSmall: siftText(
+          size: 11,
+          weight: FontWeight.w600,
+          height: 1.2,
+          spacing: 1.6,
+          color: kTertiary),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     ),
   );
 }
 
 extension ReliabilityStyle on String {
-  /// 可靠性标记配色：卡片上已不展示可信度，保留给设置页与后续调试使用。
+  /// 卡片上已不展示可信度，保留给设置页与调试使用。
   Color get reliabilityColor => switch (this) {
         'high' => const Color(0xFF2F6E4F),
         'medium' => const Color(0xFF8A6A2F),

@@ -1,95 +1,169 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../models/digest_item.dart';
-import '../models/model_config.dart';
-import '../services/api_client.dart';
+import '../services/explore.dart';
+import '../services/local_feed.dart';
+import '../services/library_store.dart';
+import '../services/model_feed.dart';
+import '../services/profile_store.dart';
+import '../services/settings.dart';
+import '../theme.dart';
 import '../widgets/article_card.dart';
+import '../widgets/swipe_card.dart';
+import 'reading_screen.dart';
+import 'settings_screen.dart';
 
-/// 唯一主界面：一屏一条或两条，上滑下一屏。
-/// 手势：上滑下一条 / 长按反馈 / 左滑收藏 / 右滑稍后再看 / 点击看原文。
+/// 唯一主界面：顶部两个栏目，一屏一条或两条，上滑下一屏。
 ///
-/// 分屏由后端 `pages` 决定，客户端只按页渲染，不自己拼版面。
+/// 推荐是画像排序后的内容，探索是同一内容池里换一批；两栏各自向后端取缓存、
+/// 各自落盘。快滑到底时后台补一批，不让人停在"没有更多了"。
 class FeedScreen extends StatefulWidget {
-  const FeedScreen({super.key, required this.config});
-
-  final ModelConfig config;
+  const FeedScreen({super.key});
 
   @override
   State<FeedScreen> createState() => _FeedScreenState();
 }
 
 class _FeedScreenState extends State<FeedScreen> {
-  final _api = ApiClient();
-  final _controller = PageController();
+  /// 离线演示：内容全部来自 assets，不连后端、不调模型。
+  static const _localMode = bool.fromEnvironment('SIFT_LOCAL');
 
-  List<List<DigestItem>> _pages = const [];
-  bool _loading = true;
-  bool _refreshing = false;
-  bool _offline = false;
+  final _recController = PageController();
+  final _expController = PageController();
+  final _feed = ModelFeed();
+
+  final Map<int, List<DigestItem>> _items = {0: const [], 1: const []};
+  final Map<int, List<List<DigestItem>>> _pages = {0: const [], 1: const []};
+  final Map<int, int> _index = {0: 0, 1: 0};
+  final Map<int, bool> _offlineTab = {0: false, 1: false};
+  final Map<String, String> _opinions = {};
+  final Set<int> _loaded = {};
+  final Set<int> _busy = {};
+
+  int _tab = 0;
+  bool _booting = true;
   String? _error;
-  int _index = 0;
   DateTime _pageEnteredAt = DateTime.now();
+
+  List<List<DigestItem>> get _currentPages => _pages[_tab] ?? const [];
+
+  int get _currentIndex => _index[_tab] ?? 0;
 
   @override
   void initState() {
     super.initState();
-    _loadCached();
+    _tab = AppSettings.instance.startTab;
+    _boot();
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _recController.dispose();
+    _expController.dispose();
     super.dispose();
   }
 
-  void _applyBatch(FeedBatch batch) {
-    _pages = batch.pageItems;
-    _offline = batch.cached;
-  }
+  String _mode(int tab) => tab == 0 ? 'recommend' : 'explore';
 
-  Future<void> _loadCached() async {
-    try {
-      final batch = await _api.fetchFeed(limit: 20);
+  Future<void> _boot() async {
+    await LibraryStore.instance.load();
+    if (_localMode) {
+      final batch = await LocalFeed().load();
       if (!mounted) return;
       setState(() {
-        _applyBatch(batch);
-        _loading = false;
+        _apply(0, batch);
+        _apply(1, exploreOf(batch), force: true);
+        _loaded.addAll([0, 1]);
+        _booting = false;
       });
-      if (_pages.isEmpty) {
-        await _refresh(silent: true);
+      return;
+    }
+
+    await _ensure(0, initial: true);
+    if (!mounted) return;
+    setState(() => _booting = false);
+    if (_tab == 1) await _ensure(1);
+  }
+
+  /// 首次进入某一栏：读本地内容库；没有就现场生成一份。
+  Future<void> _ensure(int tab, {bool initial = false}) async {
+    if (_localMode || _loaded.contains(tab) || _busy.contains(tab)) return;
+    _busy.add(tab);
+    if (mounted) setState(() {});
+    try {
+      final doc = await _feed.load();
+      if (!mounted) return;
+      final items = doc.forMode(_mode(tab));
+      setState(() {
+        _apply(tab, FeedBatch(items: items, pages: const []));
+        _loaded.add(tab);
+        if (items.isNotEmpty && _error != null) _error = null;
+      });
+      if (items.isEmpty) {
+        await _refresh(tab, silent: initial);
       }
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _loading = false;
-        _error = e is ApiException ? e.message : '无法连接服务，请检查网络';
+        _loaded.add(tab);
+        _error = e is FormatException ? e.message : '内容生成失败，检查模型 API';
       });
+    } finally {
+      _busy.remove(tab);
+      if (mounted) setState(() {});
     }
   }
 
-  Future<void> _refresh({bool silent = false}) async {
-    if (_refreshing) return;
-    setState(() {
-      _refreshing = true;
-      if (!silent) _error = null;
-    });
+  /// 重新生成一份本地内容库：后台检索 + 模型挑选，界面只等结果。
+  Future<void> _refresh(int tab, {bool silent = false}) async {
+    if (_localMode) {
+      _toast('演示内容是内置的');
+      return;
+    }
+    if (_busy.contains(tab)) return;
+    _busy.add(tab);
+    if (mounted) setState(() {});
     try {
-      final batch = await _api.refreshFeed(widget.config, limit: 20);
+      final doc = await _feed.load(force: true);
       if (!mounted) return;
+      final items = doc.forMode(_mode(tab));
       setState(() {
-        _applyBatch(batch);
-        _index = 0;
-        _error = null;
+        _apply(tab, FeedBatch(items: items, pages: const []));
+        _loaded.add(tab);
+        if (items.isNotEmpty) _error = null;
       });
-      if (_controller.hasClients) _controller.jumpToPage(0);
+      if (!silent) _toast('已更新 ${items.length} 条内容');
     } catch (e) {
       if (!mounted) return;
-      setState(() {
-        _error = e is ApiException ? e.message : '刷新失败，已保留缓存内容';
-      });
+      final message = e is FormatException ? e.message : '更新失败，已保留现有内容';
+      if (!silent) _toast(message);
+      if (_currentPages.isEmpty) setState(() => _error = message);
     } finally {
-      if (mounted) setState(() => _refreshing = false);
+      _busy.remove(tab);
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// 合并进当前栏；append=false 时整批替换。
+  void _apply(int tab, FeedBatch batch,
+      {bool append = false, bool force = false}) {
+    final merged = <String, DigestItem>{};
+    if (append && !force) {
+      for (final item in _items[tab] ?? const <DigestItem>[]) {
+        merged[item.articleId] = item;
+      }
+    }
+    for (final item in batch.items) {
+      merged.putIfAbsent(item.articleId, () => item);
+    }
+    final items = merged.values.toList();
+    _items[tab] = items;
+    _pages[tab] = FeedBatch(items: items, pages: paginate(items)).pageItems;
+    _offlineTab[tab] = batch.cached;
+    if (!append) {
+      _index[tab] = 0;
+      final controller = tab == 0 ? _recController : _expController;
+      if (controller.hasClients) controller.jumpToPage(0);
     }
   }
 
@@ -99,39 +173,37 @@ class _FeedScreenState extends State<FeedScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(text),
+          content: Text(text,
+              style: siftText(size: 13, color: Colors.white, height: 1.4)),
           behavior: SnackBarBehavior.floating,
-          duration: const Duration(milliseconds: 1400),
+          duration: const Duration(milliseconds: 1500),
           backgroundColor: const Color(0xFF232323),
         ),
       );
   }
 
+  Future<void> _feedback(DigestItem item, String action, {int? dwellMs}) async {
+    await ProfileStore.instance.record(item, action, dwellMs: dwellMs);
+  }
+
   Future<void> _save(DigestItem item) async {
-    _toast('已收藏');
-    await _api.sendFeedback(item.articleId, 'save');
+    final added = await LibraryStore.instance.save(item);
+    if (added) await _feedback(item, 'save');
+    if (mounted) setState(() {});
+    _toast(added ? '已收藏，会多推这类内容' : '已经在收藏里了');
   }
 
   Future<void> _readLater(DigestItem item) async {
-    _toast('已加入稍后再看');
-    await _api.sendFeedback(item.articleId, 'read_later');
-  }
-
-  Future<void> _openArticle(DigestItem item) async {
-    if (item.canonicalUrl.isEmpty) {
-      _toast('这条内容缺少原文链接');
-      return;
-    }
-    _api.sendFeedback(item.articleId, 'open');
-    final uri = Uri.tryParse(item.canonicalUrl);
-    if (uri == null || !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      _toast('无法打开原文链接');
-    }
+    final added = await LibraryStore.instance.later(item);
+    if (added) await _feedback(item, 'read_later');
+    if (mounted) setState(() {});
+    _toast(added ? '已加入稍后再看' : '已经在稍后再看里了');
   }
 
   Future<void> _showFeedbackSheet(DigestItem item) async {
     final action = await showModalBottomSheet<String>(
       context: context,
+      backgroundColor: kPaper,
       builder: (context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -164,70 +236,200 @@ class _FeedScreenState extends State<FeedScreen> {
     if (action == null) return;
 
     final dwell = DateTime.now().difference(_pageEnteredAt).inMilliseconds;
-    await _api.sendFeedback(item.articleId, action, dwellMs: dwell);
+    _feedback(item, action, dwellMs: dwell);
+    if (mounted) {
+      setState(() => _opinions[item.articleId] = action);
+    }
     _toast(action == 'like' ? '记住了，会多推这类内容' : '记住了，会少推这类内容');
     if (action == 'dislike') _nextPage();
   }
 
+  /// 点卡片进入阅读页；原文链接放在阅读页底部，不再直接跳出应用。
+  Future<void> _open(DigestItem item) async {
+    await _feedback(item, 'open');
+    if (!mounted) return;
+    final started = DateTime.now();
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ReadingScreen(
+          item: item,
+          onSave: () => _save(item),
+          onLater: () => _readLater(item),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    final dwell = DateTime.now().difference(started).inMilliseconds;
+    if (dwell > 3000) {
+      await _feedback(item, 'read', dwellMs: dwell);
+    }
+  }
+
+  PageController get _controller => _tab == 0 ? _recController : _expController;
+
   void _nextPage() {
-    if (_index + 1 >= _pages.length) {
-      _toast('这批看完了，正在补充…');
-      _refresh(silent: true);
+    if (_currentIndex + 1 >= _currentPages.length) {
+      if (_localMode) {
+        _toast('这批就是全部演示内容，回到第一条');
+        _controller.jumpToPage(0);
+        return;
+      }
+      _toast('这批看完了，点右上角刷新获取新内容');
       return;
     }
-    _controller.nextPage(duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+    _controller.nextPage(
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic);
+  }
+
+  void _switchTab(int index) {
+    if (_tab == index) return;
+    setState(() {
+      _tab = index;
+      _pageEnteredAt = DateTime.now();
+    });
+    _ensure(index);
+  }
+
+  void _openSettings() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const SettingsScreen()),
+    );
+  }
+
+  /// 内容一次生成一批，后台静默补货会额外消耗模型额度，这里不自动触发。
+  void _maybePrefetch(int tab) {
+    return;
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(child: _buildBody()),
-    );
+    return Scaffold(body: SafeArea(child: _buildBody()));
   }
 
   Widget _buildBody() {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator(strokeWidth: 2));
-    }
-
-    if (_pages.isEmpty) {
-      return _EmptyState(
-        message: _error ?? '还没有内容。确认模型配置可用后点「生成一批」。',
-        busy: _refreshing,
-        onRetry: () => _refresh(),
+    if (_booting) {
+      return Column(
+        children: [
+          _Header(
+              tab: _tab,
+              onTab: _switchTab,
+              onSettings: _openSettings,
+              onRefresh: null,
+              busy: false),
+          const Expanded(
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2)),
+                  SizedBox(height: 16),
+                  Text('正在取内容'),
+                ],
+              ),
+            ),
+          ),
+        ],
       );
     }
 
+    if (_currentPages.isEmpty) {
+      return Column(
+        children: [
+          _Header(
+              tab: _tab,
+              onTab: _switchTab,
+              onSettings: _openSettings,
+              onRefresh: () => _refresh(_tab),
+              busy: _busy.contains(_tab)),
+          Expanded(
+            child: _EmptyState(
+              message: _error ?? '这一栏还没有内容。重新加载一批，或先检查模型设置。',
+              busy: _busy.contains(_tab),
+              onRetry: () => _refresh(_tab),
+              onSettings: _openSettings,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        _Header(
+          tab: _tab,
+          onTab: _switchTab,
+          onSettings: _openSettings,
+          onRefresh: () => _refresh(_tab),
+          busy: _busy.contains(_tab),
+        ),
+        Expanded(
+          child: IndexedStack(
+            index: _tab,
+            sizing: StackFit.expand,
+            children: [
+              _buildFeed(0, _recController),
+              _buildFeed(1, _expController),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFeed(int tab, PageController controller) {
+    final pages = _pages[tab] ?? const <List<DigestItem>>[];
+    if (pages.isEmpty) {
+      return Center(
+        child: _busy.contains(tab)
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2))
+            : Text('这一栏暂时没有内容', style: siftText(size: 14, color: kTertiary)),
+      );
+    }
     return Stack(
+      fit: StackFit.expand,
       children: [
         PageView.builder(
-          controller: _controller,
+          controller: controller,
           scrollDirection: Axis.vertical,
-          itemCount: _pages.length,
+          itemCount: pages.length,
           onPageChanged: (i) {
+            final previous = _pages[tab]![_index[tab] ?? 0];
+            final dwell =
+                DateTime.now().difference(_pageEnteredAt).inMilliseconds;
+            // 连续快滑是很强的"不感兴趣"信号，但只在很快时才记。
+            if (dwell < 1200 && previous.isNotEmpty) {
+              _feedback(previous.first, 'skip_fast', dwellMs: dwell);
+            }
             setState(() {
-              _index = i;
+              _index[tab] = i;
               _pageEnteredAt = DateTime.now();
             });
+            _maybePrefetch(tab);
           },
-          itemBuilder: (context, i) => _buildPage(i),
+          itemBuilder: (context, i) => _buildPage(tab, i),
         ),
-        if (_refreshing)
+        if (_busy.contains(tab))
           const Positioned(
             top: 8,
             left: 0,
             right: 0,
             child: Center(
-              child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+              child: SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2)),
             ),
           ),
-        if (_offline)
-          const Positioned(
-            top: 10,
-            left: 20,
-            child: _OfflineBadge(),
-          ),
-        if (_error != null)
+        if (_offlineTab[tab] == true)
+          const Positioned(top: 10, left: 20, child: _OfflineBadge()),
+        if (_error != null && tab == _tab)
           Positioned(
             left: 16,
             right: 16,
@@ -243,12 +445,14 @@ class _FeedScreenState extends State<FeedScreen> {
                   Expanded(
                     child: Text(
                       _error!,
-                      style: const TextStyle(color: Colors.white, fontSize: 12.5),
+                      style: siftText(
+                          size: 12.5, color: Colors.white, height: 1.4),
                     ),
                   ),
                   TextButton(
-                    onPressed: () => _refresh(),
-                    child: const Text('重试', style: TextStyle(color: Colors.white)),
+                    onPressed: () => _refresh(tab),
+                    child:
+                        const Text('重试', style: TextStyle(color: Colors.white)),
                   ),
                 ],
               ),
@@ -258,57 +462,141 @@ class _FeedScreenState extends State<FeedScreen> {
     );
   }
 
-  /// 序号按整批内容的顺序连续排，翻页不重置。
-  int _startIndex(int pageIndex) {
-    var n = 0;
-    for (var i = 0; i < pageIndex; i++) {
-      n += _pages[i].length;
-    }
-    return n;
-  }
-
   /// 一屏可能有 1 条（整屏）或 2 条（两条紧凑内容）。
-  Widget _buildPage(int pageIndex) {
-    final items = _pages[pageIndex];
-    final start = _startIndex(pageIndex);
-    if (items.length == 1) {
-      final item = items.first;
-      return _withGestures(
-        item,
-        ArticleCard(item: item, compact: item.isCompact, ordinal: start + 1, onTap: () => _openArticle(item)),
-      );
-    }
-    return Column(
-      children: [
-        for (var i = 0; i < items.length; i++) ...[
-          if (i > 0)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 28),
-              child: Divider(height: 1, thickness: 0.6, color: Color(0xFFE7E4DE)),
-            ),
-          Expanded(
-            child: _withGestures(
-              items[i],
-              ArticleCard(item: items[i], compact: true, ordinal: start + i + 1, onTap: () => _openArticle(items[i])),
-            ),
-          ),
-        ],
-      ],
+  /// 整屏包一层跟手滑动；双条页按整页滑，动作作用于这一屏的第一条。
+  Widget _buildPage(int tab, int pageIndex) {
+    final pages = _pages[tab] ?? const <List<DigestItem>>[];
+    final items = pages[pageIndex];
+    final primary = items.first;
+
+    final Widget content = items.length == 1
+        ? ArticleCard(
+            item: primary,
+            compact: false,
+            saved: LibraryStore.instance.isSaved(primary.articleId),
+            readLater: LibraryStore.instance.isLater(primary.articleId),
+            opinion: _opinions[primary.articleId],
+            onTap: () => _open(primary),
+          )
+        : Column(
+            children: [
+              for (var i = 0; i < items.length; i++)
+                Expanded(
+                  child: ArticleCard(
+                    item: items[i],
+                    compact: true,
+                    saved: LibraryStore.instance.isSaved(items[i].articleId),
+                    readLater:
+                        LibraryStore.instance.isLater(items[i].articleId),
+                    opinion: _opinions[items[i].articleId],
+                    onTap: () => _open(items[i]),
+                  ),
+                ),
+            ],
+          );
+
+    return SwipeablePage(
+      key: ValueKey('$tab-$pageIndex-${primary.articleId}'),
+      onSave: () => _save(primary),
+      onLater: () => _readLater(primary),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onLongPress: () => _showFeedbackSheet(primary),
+        child: content,
+      ),
     );
   }
+}
 
-  Widget _withGestures(DigestItem item, Widget child) {
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.tab,
+    required this.onTab,
+    required this.onSettings,
+    required this.onRefresh,
+    required this.busy,
+  });
+
+  final int tab;
+  final ValueChanged<int> onTab;
+  final VoidCallback onSettings;
+  final VoidCallback? onRefresh;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 2, 10, 4),
+      child: Row(
+        children: [
+          Text(
+            'Sift',
+            style: siftText(
+                size: 19, weight: FontWeight.w700, spacing: -0.6, height: 1.2),
+          ),
+          const SizedBox(width: 24),
+          _TabLabel(text: '推荐', active: tab == 0, onTap: () => onTab(0)),
+          const SizedBox(width: 20),
+          _TabLabel(text: '探索', active: tab == 1, onTap: () => onTab(1)),
+          const Spacer(),
+          IconButton(
+            onPressed: busy ? null : onRefresh,
+            icon: busy
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.refresh, size: 20, color: kSecondary),
+            splashRadius: 20,
+            tooltip: '补充内容',
+          ),
+          IconButton(
+            onPressed: onSettings,
+            icon: const Icon(Icons.tune, size: 19, color: kSecondary),
+            splashRadius: 20,
+            tooltip: '设置',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TabLabel extends StatelessWidget {
+  const _TabLabel(
+      {required this.text, required this.active, required this.onTap});
+
+  final String text;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
     return GestureDetector(
-      onLongPress: () => _showFeedbackSheet(item),
-      onHorizontalDragEnd: (details) {
-        final velocity = details.primaryVelocity ?? 0;
-        if (velocity < -180) {
-          _save(item);
-        } else if (velocity > 180) {
-          _readLater(item);
-        }
-      },
-      child: child,
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.only(bottom: 7),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: active ? kInk : Colors.transparent,
+              width: 2,
+            ),
+          ),
+        ),
+        child: Text(
+          text,
+          style: siftText(
+            size: 17,
+            weight: active ? FontWeight.w700 : FontWeight.w400,
+            spacing: -0.2,
+            color: active ? kInk : kTertiary,
+            height: 1.2,
+          ),
+        ),
+      ),
     );
   }
 }
@@ -324,17 +612,24 @@ class _OfflineBadge extends StatelessWidget {
         color: const Color(0xFFF1F1EE),
         borderRadius: BorderRadius.circular(20),
       ),
-      child: const Text('离线内容', style: TextStyle(fontSize: 11, color: Color(0xFF6B6B6B))),
+      child: Text('离线内容',
+          style: siftText(size: 11, color: kSecondary, height: 1.2)),
     );
   }
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.message, required this.busy, required this.onRetry});
+  const _EmptyState({
+    required this.message,
+    required this.busy,
+    required this.onRetry,
+    required this.onSettings,
+  });
 
   final String message;
   final bool busy;
   final VoidCallback onRetry;
+  final VoidCallback onSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -347,14 +642,20 @@ class _EmptyState extends StatelessWidget {
           children: [
             Text('Sift', style: theme.textTheme.displaySmall),
             const SizedBox(height: 16),
-            Text(message, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+            Text(message,
+                textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
             const SizedBox(height: 24),
             FilledButton(
               onPressed: busy ? null : onRetry,
               child: busy
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text('生成一批'),
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('重新加载'),
             ),
+            const SizedBox(height: 6),
+            TextButton(onPressed: onSettings, child: const Text('检查设置')),
           ],
         ),
       ),

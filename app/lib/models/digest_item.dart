@@ -19,6 +19,7 @@ class DigestItem {
     this.keywords = const [],
     this.layout = 'full',
     this.publishedAt,
+    this.body = const [],
   });
 
   final String articleId;
@@ -36,6 +37,9 @@ class DigestItem {
   final List<String> keywords;
   final String layout;
   final DateTime? publishedAt;
+
+  /// 正文段落。在线时来自后端抽取，内置演示时来自 assets/demo/feed.json。
+  final List<String> body;
 
   bool get isCompact => layout == 'compact';
 
@@ -57,6 +61,26 @@ class DigestItem {
     return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
   }
 
+  /// 落盘用，字段与 fromJson 对齐。
+  Map<String, dynamic> toJson() => {
+        'article_id': articleId,
+        'personalized_title': personalizedTitle,
+        'summary': summary,
+        'recommendation_reason': recommendationReason,
+        'relevance_score': relevanceScore,
+        'reliability_level': reliabilityLevel,
+        'title': title,
+        'canonical_url': canonicalUrl,
+        'category': category,
+        'image_url': imageUrl,
+        'source_name': sourceName,
+        'evidence_links': evidenceLinks,
+        'keywords': keywords,
+        'layout': layout,
+        'published_at': publishedAt?.toIso8601String(),
+        'body': body,
+      };
+
   factory DigestItem.fromJson(Map<String, dynamic> json) => DigestItem(
         articleId: json['article_id'] as String,
         personalizedTitle: (json['personalized_title'] ?? '') as String,
@@ -69,18 +93,50 @@ class DigestItem {
         category: (json['category'] ?? '') as String,
         imageUrl: (json['image_url'] ?? '') as String,
         sourceName: (json['source_name'] ?? '') as String,
-        evidenceLinks: ((json['evidence_links'] as List?) ?? const []).map((e) => e.toString()).toList(),
-        keywords: ((json['keywords'] as List?) ?? const []).map((e) => e.toString()).toList(),
+        evidenceLinks: ((json['evidence_links'] as List?) ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        keywords: ((json['keywords'] as List?) ?? const [])
+            .map((e) => e.toString())
+            .toList(),
         layout: (json['layout'] ?? 'full') as String,
+        body: ((json['body'] as List?) ?? const [])
+            .map((e) => e.toString())
+            .toList(),
         publishedAt: json['published_at'] == null
             ? null
             : DateTime.tryParse(json['published_at'] as String)?.toLocal(),
+      );
+
+  /// 内置演示数据：字段比后端少，缺失项给安全默认值。
+  factory DigestItem.demo(Map<String, dynamic> json,
+          {String layout = 'full'}) =>
+      DigestItem(
+        articleId: (json['id'] ?? '') as String,
+        personalizedTitle: (json['title'] ?? '') as String,
+        title: (json['title'] ?? '') as String,
+        summary: (json['summary'] ?? '') as String,
+        recommendationReason: '',
+        relevanceScore: 1,
+        reliabilityLevel: 'pending',
+        canonicalUrl: (json['url'] ?? '') as String,
+        category: (json['category'] ?? '') as String,
+        imageUrl: (json['image'] ?? '') as String,
+        sourceName: (json['source'] ?? '') as String,
+        keywords: ((json['keywords'] as List?) ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        body: ((json['body'] as List?) ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        layout: layout,
       );
 }
 
 /// 一批信息流：内容 + 后端给的分屏计划。
 class FeedBatch {
-  const FeedBatch({required this.items, required this.pages, this.cached = false});
+  const FeedBatch(
+      {required this.items, required this.pages, this.cached = false});
 
   final List<DigestItem> items;
 
@@ -122,7 +178,8 @@ class FeedBatch {
         .map((e) => DigestItem.fromJson(e as Map<String, dynamic>))
         .toList();
     final pages = ((json['pages'] as List?) ?? const [])
-        .map((page) => ((page as List?) ?? const []).map((e) => e.toString()).toList())
+        .map((page) =>
+            ((page as List?) ?? const []).map((e) => e.toString()).toList())
         .toList();
     return FeedBatch(items: items, pages: pages, cached: cached);
   }
