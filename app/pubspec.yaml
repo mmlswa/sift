@@ -1,7 +1,7 @@
 name: sift
 description: Sift —— AI 个性化信息流
 publish_to: "none"
-version: 0.1.0+1
+version: 0.7.2+15
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -22,3 +22,19 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  fonts:
+    - family: NotoSansSC
+      fonts:
+        - asset: assets/fonts/NotoSansSC-Regular.otf
+          weight: 400
+        - asset: assets/fonts/NotoSansSC-Medium.otf
+          weight: 500
+        - asset: assets/fonts/NotoSansSC-Bold.otf
+          weight: 700
+
+  assets:
+    - assets/demo/feed.json
+    - assets/demo/img/
+    - assets/keywords/tech_keywords.json
+    - assets/sources/source_catalog.json

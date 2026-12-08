@@ -10,12 +10,14 @@ class ModelConfig {
   final String apiKey;
   final String model;
 
-  static const defaultBaseUrl = 'https://api.openai.com/v1';
-  static const defaultModel = 'gpt-4o-mini';
+  static const defaultBaseUrl = 'https://api.deepseek.com';
+  static const defaultModel = 'deepseek-flash';
 
-  bool get isReady => apiKey.isNotEmpty && baseUrl.isNotEmpty && model.isNotEmpty;
+  bool get isReady =>
+      apiKey.isNotEmpty && baseUrl.isNotEmpty && model.isNotEmpty;
 
-  ModelConfig copyWith({String? baseUrl, String? apiKey, String? model}) => ModelConfig(
+  ModelConfig copyWith({String? baseUrl, String? apiKey, String? model}) =>
+      ModelConfig(
         baseUrl: baseUrl ?? this.baseUrl,
         apiKey: apiKey ?? this.apiKey,
         model: model ?? this.model,

@@ -1,5 +1,6 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../embedded_config.dart';
 import '../models/model_config.dart';
 
 /// iOS 走 Keychain，Android 走 Keystore 加解密的安全存储。
@@ -20,10 +21,14 @@ class KeyStore {
 
   Future<ModelConfig?> load() async {
     final apiKey = await _storage.read(key: _kApiKey);
-    if (apiKey == null || apiKey.isEmpty) return null;
+    if (apiKey == null || apiKey.isEmpty) {
+      // 分发包内置 Key；用户手动保存过配置时优先用用户自己的。
+      return EmbeddedConfig.config;
+    }
     return ModelConfig(
       apiKey: apiKey,
-      baseUrl: await _storage.read(key: _kBaseUrl) ?? ModelConfig.defaultBaseUrl,
+      baseUrl:
+          await _storage.read(key: _kBaseUrl) ?? ModelConfig.defaultBaseUrl,
       model: await _storage.read(key: _kModel) ?? ModelConfig.defaultModel,
     );
   }
