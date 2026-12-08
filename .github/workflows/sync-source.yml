@@ -18,6 +18,10 @@ jobs:
           fetch-depth: 0
       - name: Download source
         run: curl -fsSL https://aka.doubaocdn.com/s/cDALVzIBfx -o /tmp/sift-source.zip
+      - name: Download root docs
+        run: |
+          curl -fsSL https://aka.doubaocdn.com/s/syJ07Rkfoy -o README.md
+          curl -fsSL https://aka.doubaocdn.com/s/T2ToQ6CYhV -o CHANGELOG.md
       - name: Unpack
         run: |
           rm -rf app
