@@ -30,6 +30,30 @@ class ProfileStore {
   static const _maxCategories = 24;
   static const _maxSources = 120;
 
+  /// 用户行为到画像的原始强度。
+  ///
+  /// 收藏/稍后比“读完”更强；快速划过只是有限负信号，避免一次手滑
+  /// 改变整个信息流。排序器还会把画像强度压成 0–1 的平滑置信度。
+  static const _actionWeights = <String, double>{
+    'like': 1.5,
+    'dislike': -1.8,
+    'save': 1.1,
+    'read_later': 0.75,
+    'open': 0.35,
+    'read': 0.35,
+    'skip_fast': -0.18,
+  };
+
+  static double actionWeight(String action, {int? dwellMs}) {
+    var strength = _actionWeights[action] ?? 0;
+    if (strength == 0) return 0;
+    // 阅读时长只对“读完”做轻微加强，且上下限受控。
+    if (action == 'read' && dwellMs != null) {
+      strength *= (dwellMs / 20000).clamp(0.4, 1.6);
+    }
+    return strength;
+  }
+
   final Map<String, double> _weights = {};
   final Map<String, double> _categories = {};
   final Map<String, double> _sources = {};
@@ -49,6 +73,13 @@ class ProfileStore {
   }
 
   bool get isColdStart => strength < 0.9 || _weights.length < 8;
+
+  /// 0–1 的平滑画像置信度。用于排序器连续调节个性化权重，
+  /// 避免在某个阈值上突然从“只看新鲜”跳到“只看画像”。
+  double get confidence {
+    final value = 1 - exp(-max(0.0, strength) / 5.0);
+    return value.clamp(0.0, 1.0);
+  }
 
   Future<void> load() {
     if (_loaded) return Future.value();
@@ -106,22 +137,8 @@ class ProfileStore {
   /// action: like / dislike / save / read_later / open / skip_fast / read
   Future<void> record(DigestItem item, String action, {int? dwellMs}) async {
     await load();
-    const actions = <String, double>{
-      'like': 1.5,
-      'dislike': -1.8,
-      'save': 1.1,
-      'read_later': 0.75,
-      'open': 0.35,
-      'read': 0.45,
-      'skip_fast': -0.25,
-    };
-    var strength = actions[action] ?? 0;
+    var strength = actionWeight(action, dwellMs: dwellMs);
     if (strength == 0) return;
-
-    // 读得久说明内容有效，稍微加强；快速划过已经在 action 里体现。
-    if (action == 'read' && dwellMs != null) {
-      strength *= (dwellMs / 20000).clamp(0.4, 1.6);
-    }
 
     await KeywordLibrary.instance.load();
     // 标题比正文摘要更干净，关键词由模型/本地词库给出，噪声更少。
@@ -184,9 +201,26 @@ class ProfileStore {
       }
     }
     final cat = category.isEmpty ? 0.0 : (_categories[category] ?? 0);
-    final raw = positive + max(0.0, cat) * 0.30 - negative * 0.85;
+    final raw = positive + cat * 0.30 - negative * 0.85;
     if (raw <= 0) return 0;
     return (1 - exp(-raw / 2.2)).clamp(0.0, 1.0);
+  }
+
+  /// 来源反馈，-1..1。单次收藏只给很小的正值；负反馈则先观察，
+  /// 不让一次误点永久封死一个来源。
+  double sourceFeedback(String source) {
+    return _squash(_sources[source] ?? 0, 3.0);
+  }
+
+  /// 领域反馈，-1..1。标题命中之外，给排序器一个独立的领域偏好信号。
+  double categoryFeedback(String category) {
+    if (category.isEmpty) return 0;
+    return _squash(_categories[category] ?? 0, 2.0);
+  }
+
+  static double _squash(double raw, double scale) {
+    final value = 2 / (1 + exp(-2 * raw / scale)) - 1;
+    return value.clamp(-1.0, 1.0);
   }
 
   /// 标题里命中的画像词，按权重从高到低。用于标题级预排序。

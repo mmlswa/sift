@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'dedupe.dart';
+
 /// 排序候选。把「内容本身值不值得看」和「跟你有没有关系」拆开，
 /// 最后再融合；模型权重只是其中一项，不再直接决定最终顺序。
 class RankCandidate {
@@ -14,6 +16,8 @@ class RankCandidate {
     required this.specificity,
     required this.clickbait,
     required this.keywords,
+    this.categoryFeedback = 0,
+    this.sourceFeedback = 0,
     this.publishedAt,
     this.hasImage = false,
     this.exploreSuggested = false,
@@ -25,13 +29,13 @@ class RankCandidate {
   final String source;
   final String category;
 
-  /// 画像匹配，0–1。
+  /// 画像匹配，0–1。主要来自标题提词与主题，不包含来源偏好。
   final double match;
 
   /// 模型或本地给出的内容价值，0–1。
   final double relevance;
 
-  /// 来源质量，0–1。
+  /// 来源表现，0–1。由抓取成功率和稳定产出构成。
   final double quality;
 
   /// 标题具体度，0–1。
@@ -39,6 +43,12 @@ class RankCandidate {
 
   /// 标题党程度，0–1。
   final double clickbait;
+
+  /// 用户对领域的反馈，-1..1。
+  final double categoryFeedback;
+
+  /// 用户对来源的反馈，-1..1。单次动作只产生很小的值。
+  final double sourceFeedback;
 
   final List<String> keywords;
   final DateTime? publishedAt;
@@ -54,21 +64,33 @@ class RankCandidate {
     return exp(-max(0.0, hours) / 36.0).clamp(0.0, 1.0);
   }
 
-  /// 融合分。没有画像时降低 match 权重，避免冷启动全是随机内容；
-  /// 画像稳定后再把「跟你相关」抬到主位。
+  /// 画像置信度：0 表示冷启动，1 表示已有足够反馈。
+  ///
+  /// 不用 `profileStrength < 0.9` 这种硬阈值，避免一次收藏就让信息流
+  /// 从“新鲜优先”跳到“画像优先”。这里用指数饱和，5.0 的尺度让一次
+  /// 收藏只把个性化抬到中低区间，反馈积累后才接近 1。
+  static double profileConfidence(double profileStrength) {
+    final value = 1 - exp(-max(0.0, profileStrength) / 5.0);
+    return value.clamp(0.0, 1.0);
+  }
+
+  /// 融合分。冷启动偏向新鲜、来源表现和主题覆盖；反馈积累后逐步把
+  /// 画像匹配和领域/来源反馈抬起来，但保留固定的新鲜度底盘。
   double baseScore(double profileStrength) {
-    final cold = profileStrength < 0.9;
-    final rel = cold ? 0.40 : 0.38;
-    final mat = cold ? 0.10 : 0.34;
-    final fresh = cold ? 0.26 : 0.14;
-    final quality = cold ? 0.16 : 0.09;
-    final spec = cold ? 0.08 : 0.05;
+    final confidence = profileConfidence(profileStrength);
+    final rel = 0.40 - 0.02 * confidence;
+    final mat = 0.10 + 0.24 * confidence;
+    final fresh = 0.26 - 0.12 * confidence;
+    final qualityWeight = 0.16 - 0.07 * confidence;
+    final spec = 0.08 - 0.03 * confidence;
     final value = rel * relevance.clamp(0.0, 1.0) +
         mat * match.clamp(0.0, 1.0) +
         fresh * freshness +
-        quality * this.quality.clamp(0.0, 1.0) +
-        spec * specificity.clamp(0.0, 1.0) -
-        0.16 * clickbait.clamp(0.0, 1.0);
+        qualityWeight * quality.clamp(0.0, 1.0) +
+        spec * specificity.clamp(0.0, 1.0) +
+        0.04 * categoryFeedback.clamp(-1.0, 1.0) +
+        0.03 * sourceFeedback.clamp(-1.0, 1.0) -
+        0.14 * clickbait.clamp(0.0, 1.0);
     return value;
   }
 }
@@ -87,31 +109,35 @@ class RankedCandidate {
 
 /// 本地排序器。
 ///
-/// 推荐位用「融合分 + 同源/同领域/同关键词惩罚」做贪心挑选；
-/// 探索位单独算「新鲜 + 来源质量 + 低匹配 + 新领域」，不拿推荐剩下的
-/// 边角料凑数。这样模型只负责判断内容值不值得看，不再独自决定版面。
+/// 推荐位用「融合分 + 同源/同领域/同主题软惩罚」做贪心挑选；
+/// 探索位单独算「新鲜 + 来源表现 + 低匹配 + 新领域」，不拿推荐剩下的
+/// 边角料凑数。去重只处理同一篇文章，主题集中则用软惩罚，不直接把
+/// 用户明确喜欢的主题封死。
 class Ranker {
   Ranker._();
 
-  static const _sourcePenalty = 0.16;
-  static const _categoryPenalty = 0.08;
-  static const _keywordPenalty = 0.08;
+  static const _sourcePenalty = 0.09;
+  static const _categoryPenalty = 0.05;
+  static const _topicPenalty = 0.06;
 
-  static const _maxPerSource = 1;
-  static const _maxPerCategory = 3;
-  static const _maxPerTopic = 1;
+  static const _maxPerSource = 2;
+  static const _maxPerCategory = 4;
+  static const _maxPerTopic = 2;
 
   static List<RankedCandidate> rank(
     List<RankCandidate> pool, {
     required int limit,
     required double profileStrength,
     Set<String> excludeIds = const {},
+    Set<String> excludeTitles = const {},
     bool explore = false,
     int minImages = 0,
   }) {
     if (pool.isEmpty || limit <= 0) return const [];
     final available = pool
-        .where((item) => !excludeIds.contains(item.id))
+        .where((item) =>
+            !excludeIds.contains(item.id) &&
+            !_matchesExcludedTitle(item.title, excludeTitles))
         .toList(growable: true);
     final picked = <RankedCandidate>[];
     final sourceCount = <String, int>{};
@@ -129,12 +155,15 @@ class Ranker {
 
       for (var i = 0; i < available.length; i++) {
         final item = available[i];
-        final load = _topicLoad(item.keywords, topicCount);
+        final sourceLoad = sourceCount[item.source] ?? 0;
+        final categoryLoad = categoryCount[item.category] ?? 0;
+        final topicLoad = _topicLoad(item.keywords, topicCount);
         var value =
             explore ? _exploreScore(item) : item.baseScore(profileStrength);
-        value -= _sourcePenalty * (sourceCount[item.source] ?? 0);
-        value -= _categoryPenalty * (categoryCount[item.category] ?? 0);
-        value -= _keywordPenalty * load;
+        value -= _sourcePenalty * sourceLoad;
+        // 第一个重复主题不罚，第三篇同主题才开始明显降权。
+        value -= _categoryPenalty * max(0, categoryLoad - 1);
+        value -= _topicPenalty * max(0, topicLoad - 1);
 
         if (value > fallbackValue) {
           fallbackValue = value;
@@ -144,9 +173,9 @@ class Ranker {
           imageFallbackValue = value;
           imageFallbackIndex = i;
         }
-        final eligible = (sourceCount[item.source] ?? 0) < _maxPerSource &&
-            (categoryCount[item.category] ?? 0) < _maxPerCategory &&
-            load < _maxPerTopic &&
+        final eligible = sourceLoad < _maxPerSource &&
+            categoryLoad < _maxPerCategory &&
+            topicLoad < _maxPerTopic &&
             (!needImage || item.hasImage);
         if (eligible && value > bestValue) {
           bestValue = value;
@@ -183,6 +212,7 @@ class Ranker {
     required int limit,
     required double profileStrength,
     Set<String> excludeIds = const {},
+    Set<String> excludeTitles = const {},
     int minImages = 0,
   }) {
     return rank(
@@ -190,16 +220,22 @@ class Ranker {
       limit: limit,
       profileStrength: profileStrength,
       excludeIds: excludeIds,
+      excludeTitles: excludeTitles,
       minImages: minImages,
     );
   }
 
   /// 探索位：先保证新领域、新来源，再按新鲜度和质量挑。
+  ///
+  /// `excludeCategories` / `excludeSources` / `excludeTopics` 是“推荐里
+  /// 已经出现过的方向”，这里只作为软加成，不做硬过滤。这样当某个方向
+  /// 没有替代内容时，探索位仍能拿到高质量内容，而不是硬塞不相关文章。
   static List<RankedCandidate> explore(
     List<RankCandidate> pool, {
     required int limit,
     required double profileStrength,
     Set<String> excludeIds = const {},
+    Set<String> excludeTitles = const {},
     Set<String> excludeCategories = const {},
     Set<String> excludeSources = const {},
     Set<String> excludeTopics = const {},
@@ -208,57 +244,36 @@ class Ranker {
     if (pool.isEmpty || limit <= 0) return const [];
     final excludedTopics = excludeTopics.map((e) => e.toLowerCase()).toSet();
     final available = pool
-        .where((item) => !excludeIds.contains(item.id))
-        .toList(growable: true);
-    final preferred = available
         .where((item) =>
-            !excludeCategories.contains(item.category) &&
-            !excludeSources.contains(item.source) &&
-            !_hasExcludedTopic(item, excludedTopics))
-        .toList();
-    final preferredIds = preferred.map((e) => e.id).toSet();
-    // 新领域/新来源/新主题优先；只有这些条目被挑完或都不满足约束时，
-    // 才退回推荐里已经出现过的方向，保证探索位仍有内容。
-    final candidates = List<RankCandidate>.of(available);
+            !excludeIds.contains(item.id) &&
+            !_matchesExcludedTitle(item.title, excludeTitles))
+        .toList(growable: true);
     final picked = <RankedCandidate>[];
     final sourceCount = <String, int>{};
     final categoryCount = <String, int>{};
     final topicCount = <String, int>{};
 
-    while (picked.length < limit &&
-        (candidates.isNotEmpty || available.isNotEmpty)) {
-      if (candidates.isEmpty) {
-        // 新领域候选不够时，再把推荐用过的领域补进来，避免探索位缺卡。
-        candidates.addAll(available);
-        available.clear();
-      }
+    while (picked.length < limit && available.isNotEmpty) {
       final needImage = picked.length < minImages;
-      if (needImage &&
-          !candidates.any((e) => e.hasImage) &&
-          available.any((e) => e.hasImage)) {
-        // 探索位也要凑图片配额，把池里现成的有图候选提前拿进来。
-        final imageCandidates =
-            available.where((e) => e.hasImage).toList(growable: false);
-        candidates.addAll(imageCandidates);
-        available.removeWhere((e) => e.hasImage);
-      }
       var bestIndex = -1;
       var bestValue = double.negativeInfinity;
       var fallbackIndex = 0;
       var fallbackValue = double.negativeInfinity;
       var imageFallbackIndex = -1;
       var imageFallbackValue = double.negativeInfinity;
-      final requirePreferred = preferredIds.isNotEmpty;
 
-      for (var i = 0; i < candidates.length; i++) {
-        final item = candidates[i];
-        final load = _topicLoad(item.keywords, topicCount);
+      for (var i = 0; i < available.length; i++) {
+        final item = available[i];
+        final sourceLoad = sourceCount[item.source] ?? 0;
+        final categoryLoad = categoryCount[item.category] ?? 0;
+        final topicLoad = _topicLoad(item.keywords, topicCount);
         var value = _exploreScore(item);
         if (!excludeCategories.contains(item.category)) value += 0.06;
         if (!excludeSources.contains(item.source)) value += 0.04;
-        value -= 0.18 * (sourceCount[item.source] ?? 0);
-        value -= 0.10 * (categoryCount[item.category] ?? 0);
-        value -= _keywordPenalty * load;
+        if (!_hasExcludedTopic(item, excludedTopics)) value += 0.03;
+        value -= 0.10 * sourceLoad;
+        value -= 0.06 * categoryLoad;
+        value -= _topicPenalty * max(0, topicLoad - 1);
 
         if (value > fallbackValue) {
           fallbackValue = value;
@@ -268,12 +283,10 @@ class Ranker {
           imageFallbackValue = value;
           imageFallbackIndex = i;
         }
-        final eligible = (sourceCount[item.source] ?? 0) < _maxPerSource &&
-            (categoryCount[item.category] ?? 0) < 2 &&
-            load < 1 &&
-            !_hasExcludedTopic(item, excludedTopics) &&
-            (!needImage || item.hasImage) &&
-            (!requirePreferred || preferredIds.contains(item.id) || needImage);
+        final eligible = sourceLoad < 2 &&
+            categoryLoad < 2 &&
+            topicLoad < 2 &&
+            (!needImage || item.hasImage);
         if (eligible && value > bestValue) {
           bestValue = value;
           bestIndex = i;
@@ -285,9 +298,7 @@ class Ranker {
           : (needImage && imageFallbackIndex >= 0
               ? imageFallbackIndex
               : fallbackIndex);
-      final chosen = candidates.removeAt(chosenIndex);
-      preferredIds.remove(chosen.id);
-      available.remove(chosen);
+      final chosen = available.removeAt(chosenIndex);
       picked.add(RankedCandidate(
         item: chosen,
         score: bestIndex >= 0 ? bestValue : fallbackValue,
@@ -304,11 +315,11 @@ class Ranker {
   }
 
   static double _exploreScore(RankCandidate item) {
-    return item.freshness * 0.38 +
-        item.quality.clamp(0.0, 1.0) * 0.24 +
-        (1 - item.match.clamp(0.0, 1.0)) * 0.18 +
+    return item.freshness * 0.34 +
+        item.quality.clamp(0.0, 1.0) * 0.22 +
+        (1 - item.match.clamp(0.0, 1.0)) * 0.16 +
         item.specificity.clamp(0.0, 1.0) * 0.08 +
-        (item.exploreSuggested ? 0.10 : 0.0) -
+        (item.exploreSuggested ? 0.14 : 0.0) -
         item.clickbait.clamp(0.0, 1.0) * 0.10;
   }
 
@@ -323,5 +334,13 @@ class Ranker {
   static bool _hasExcludedTopic(RankCandidate item, Set<String> excluded) {
     if (excluded.isEmpty || item.keywords.isEmpty) return false;
     return excluded.contains(item.keywords.first.toLowerCase());
+  }
+
+  static bool _matchesExcludedTitle(String title, Set<String> excluded) {
+    if (excluded.isEmpty) return false;
+    for (final other in excluded) {
+      if (Dedupe.titleSimilarity(title, other) >= 0.80) return true;
+    }
+    return false;
   }
 }

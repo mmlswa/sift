@@ -439,8 +439,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 18),
                   const _Label('关于'),
                   const SizedBox(height: 12),
-                  const _AboutLine('版本', '0.7.2'),
-                  const _AboutLine('内容', '152 个随包源 · 600 条候选 · 本地排序与配图'),
+                  const _AboutLine('版本', '0.7.5'),
+                  const _AboutLine('内容', '152 个随包源 · 候选池覆盖 · 本地排序与配图'),
+                  const _AboutLine('推荐', '先本地去重与覆盖，再交给模型挑选，最后本地定 8 + 6'),
                   _AboutLine('词库', '$_libraryCount 个本地关键词 · 不上传'),
                   const _AboutLine('模型', '仅接在线 API，不使用本地模型'),
                   const _AboutLine('字体', '思源黑体 Noto Sans SC · SIL OFL 1.1'),
@@ -539,12 +540,13 @@ class _ContentCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               '候选 ${doc!.candidateCount == 0 ? '暂无' : '${doc!.candidateCount} 条'}，'
-              '去重 ${doc!.dedupedCount == 0 ? '暂无' : '${doc!.dedupedCount} 条'}，'
-              '标题分析 ${doc!.analyzedCount == 0 ? '暂无' : '${doc!.analyzedCount} 条'}',
+              '本地候选池 ${doc!.localPoolCount == 0 ? '暂无' : '${doc!.localPoolCount} 条'}，'
+              '去重 ${doc!.dedupedCount == 0 ? '暂无' : '${doc!.dedupedCount} 条'}',
               style: siftText(size: 12, color: kTertiary, height: 1.6),
             ),
             Text(
               '排序池 ${doc!.rankedCount == 0 ? '暂无' : '${doc!.rankedCount} 条'} · '
+              '${doc!.modelUsed ? '模型精排' : '本地筛选'} · '
               '推荐 ${doc!.recommend.length} · 探索 ${doc!.explore.length} · 关键词 ${doc!.keywords.length}',
               style: siftText(size: 12, color: kTertiary, height: 1.6),
             ),

@@ -44,7 +44,45 @@ FeedBatch exploreOf(FeedBatch batch) {
       items: rotated, pages: paginate(rotated), cached: batch.cached);
 }
 
-/// 分屏：一条一屏。有图整屏铺图，没图用关键词封面撑满，不留空白。
+/// 分屏：整屏卡一条一屏；短的无图卡两条一屏，避免一页只有几行字。
+///
+/// “内容不足铺满一页”不应靠拉大字号解决。这里只对无图、标题和摘要
+/// 视觉长度都比较短的条目合页；长文、带图和信息图仍然独占一屏，
+/// 保证可读性。英文按半角宽度折算，避免同样字数下英文被误判成长文。
 List<List<String>> paginate(List<DigestItem> items) {
-  return items.map((item) => <String>[item.articleId]).toList();
+  final pages = <List<String>>[];
+  final pending = <String>[];
+
+  double visualLength(String text) {
+    var units = 0.0;
+    for (final rune in text.runes) {
+      units += rune <= 0x7F ? 0.55 : 1.0;
+    }
+    return units;
+  }
+
+  bool isShort(DigestItem item) {
+    if (item.imageUrl.isNotEmpty) return false;
+    final title =
+        item.personalizedTitle.isEmpty ? item.title : item.personalizedTitle;
+    return visualLength(title) + visualLength(item.summary) <= 200;
+  }
+
+  void flush() {
+    if (pending.isEmpty) return;
+    pages.add(List<String>.from(pending));
+    pending.clear();
+  }
+
+  for (final item in items) {
+    if (!isShort(item)) {
+      flush();
+      pages.add([item.articleId]);
+      continue;
+    }
+    pending.add(item.articleId);
+    if (pending.length == 2) flush();
+  }
+  flush();
+  return pages;
 }

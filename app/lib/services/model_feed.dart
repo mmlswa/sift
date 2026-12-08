@@ -7,8 +7,10 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/digest_item.dart';
+import '../models/feed_candidate.dart';
 import '../models/model_config.dart';
 import 'dedupe.dart';
+import 'feed_pool.dart';
 import 'image_extractor.dart';
 import 'key_store.dart';
 import 'keyword_library.dart';
@@ -22,8 +24,9 @@ import 'title_analyzer.dart';
 ///
 /// 流程（全部在后台完成，界面不展示）：
 /// 1. 从本地 150+ 个源里轮转一批，抓回数百条候选；
-/// 2. 只用标题做关键词提取，和本地画像比对，先排一轮序、去重、做领域配额；
-/// 3. 把排好序的 120 条候选交给用户配置的模型，由模型挑选、改写；
+/// 2. 只用标题做关键词提取，和本地画像比对，先排一轮序、去重，再由
+///    FeedPoolPlanner 保留领域/来源覆盖；
+/// 3. 把覆盖后的 64 条候选交给用户配置的模型，由模型挑选、改写；
 /// 4. 本地再用「价值 + 画像 + 新鲜 + 来源质量 + 多样性」重新排 8 + 6，
 ///    结果写进本地 feed_doc.json，信息流只读这份文档。
 /// 文档超过 6 小时会在下次启动时静默重生成；下拉刷新强制重生成。
@@ -34,10 +37,8 @@ class ModelFeed {
   static const _perSourceItems = 10;
   static const _maxCandidates = 320;
 
-  /// 送进模型的候选上限，先本地排序再截断。
+  /// 送进模型的候选上限由 FeedPoolPlanner 控制。
   static const _maxForModel = 64;
-  static const _maxPerSource = 3;
-  static const _maxPerCategory = 16;
   static const _minChinese = 36;
 
   static bool _discoveringSources = false;
@@ -103,7 +104,7 @@ class ModelFeed {
     // 本地池先成一份可读版面，不等模型。用户点刷新后先看到这一版，
     // 模型精排完成后再在不打断阅读的前提下替换。
     final localPool = _localPool(deduped, profile, limit: 40);
-    final localRankPool = _toRankPool(localPool);
+    final localRankPool = _toRankPool(localPool, profile);
     final localDoc = _buildDocFromPool(
       localRankPool,
       profile,
@@ -112,6 +113,7 @@ class ModelFeed {
       candidateCount: collected.length,
       dedupedCount: deduped.length,
       analyzedCount: analyzed.length,
+      localPoolCount: localPool.length,
     );
     if (localDoc.recommend.isNotEmpty || localDoc.explore.isNotEmpty) {
       try {
@@ -123,16 +125,18 @@ class ModelFeed {
 
     // 模型给的是候选池，最终版面由本地排序器决定；模型失败时本地池仍然可用。
     var pool = <CuratedItem>[];
+    var modelUsed = false;
     if (config != null && config.apiKey.isNotEmpty && candidates.isNotEmpty) {
       try {
         final curated = await _curate(candidates, config, profile);
         pool = [...curated.recommend, ...curated.explore];
+        modelUsed = pool.isNotEmpty;
       } catch (_) {
         pool = const [];
       }
     }
     pool = _mergePool(pool, localPool);
-    final rankPool = _toRankPool(pool);
+    final rankPool = _toRankPool(pool, profile);
     if (rankPool.isEmpty) {
       throw const FormatException('没有取到可用内容');
     }
@@ -147,7 +151,7 @@ class ModelFeed {
     final coverWindow =
         coverWindowRanked.map((e) => e.item.payload as CuratedItem).toList();
     final enrichedWindow = await _enrichCovers(coverWindow);
-    final finalRankPool = _toRankPool(enrichedWindow);
+    final finalRankPool = _toRankPool(enrichedWindow, profile);
 
     final recommendRanked = Ranker.recommend(
       finalRankPool,
@@ -158,6 +162,8 @@ class ModelFeed {
     final recommendItems =
         recommendRanked.map((e) => e.item.payload as CuratedItem).toList();
     final recommendIds = recommendRanked.map((e) => e.item.id).toSet();
+    final recommendTitles =
+        recommendItems.map((e) => e.title).where((e) => e.isNotEmpty).toSet();
     final recommendCategories =
         recommendRanked.map((e) => e.item.category).toSet();
     final recommendSources = recommendRanked.map((e) => e.item.source).toSet();
@@ -171,6 +177,7 @@ class ModelFeed {
       limit: 6,
       profileStrength: profile.strength,
       excludeIds: recommendIds,
+      excludeTitles: recommendTitles,
       excludeCategories: recommendCategories,
       excludeSources: recommendSources,
       excludeTopics: recommendTopics,
@@ -201,6 +208,8 @@ class ModelFeed {
       dedupedCount: deduped.length,
       analyzedCount: analyzed.length,
       rankedCount: finalRankPool.length,
+      localPoolCount: localPool.length,
+      modelUsed: modelUsed,
     );
     await _writeDoc(doc);
     if (shouldDiscover) {
@@ -218,6 +227,7 @@ class ModelFeed {
     required int candidateCount,
     required int dedupedCount,
     required int analyzedCount,
+    int localPoolCount = 0,
   }) {
     final recommendRanked = Ranker.recommend(
       rankPool,
@@ -227,6 +237,8 @@ class ModelFeed {
     final recommendItems =
         recommendRanked.map((e) => e.item.payload as CuratedItem).toList();
     final recommendIds = recommendRanked.map((e) => e.item.id).toSet();
+    final recommendTitles =
+        recommendItems.map((e) => e.title).where((e) => e.isNotEmpty).toSet();
     final recommendCategories =
         recommendRanked.map((e) => e.item.category).toSet();
     final recommendSources = recommendRanked.map((e) => e.item.source).toSet();
@@ -239,6 +251,7 @@ class ModelFeed {
       limit: 6,
       profileStrength: profile.strength,
       excludeIds: recommendIds,
+      excludeTitles: recommendTitles,
       excludeCategories: recommendCategories,
       excludeSources: recommendSources,
       excludeTopics: recommendTopics,
@@ -256,6 +269,8 @@ class ModelFeed {
       dedupedCount: dedupedCount,
       analyzedCount: analyzedCount,
       rankedCount: rankPool.length,
+      localPoolCount: localPoolCount,
+      modelUsed: false,
     );
   }
 
@@ -263,13 +278,14 @@ class ModelFeed {
     List<CuratedItem> primary,
     List<CuratedItem> fallback,
   ) {
-    final byUrl = <String, CuratedItem>{};
-    for (final item in [...primary, ...fallback]) {
-      final key = Dedupe.normalizeUrl(item.candidate.url);
-      if (key.isEmpty) continue;
-      byUrl.putIfAbsent(key, () => item);
-    }
-    return byUrl.values.toList();
+    // 模型可能把同一事件的不同转载当成多个候选；这里按标题再收一次口。
+    // 去重只处理“疑似同一篇”，不负责主题多样性，后者交给 Ranker。
+    return Dedupe.byTitle(
+      [...primary, ...fallback],
+      titleOf: (e) => e.title,
+      urlOf: (e) => e.candidate.url,
+      scoreOf: (e) => e.weight,
+    );
   }
 
   List<CuratedItem> _pad(
@@ -280,14 +296,26 @@ class ModelFeed {
   }) {
     final result = <CuratedItem>[];
     final seen = <String>{};
+    final keptTitles = <String>[];
     final blocked =
         exclude.map((e) => Dedupe.normalizeUrl(e.candidate.url)).toSet();
+    final blockedTitles =
+        exclude.map((e) => e.title).where((e) => e.isNotEmpty).toSet();
     for (final item in [...primary, ...fallback]) {
       if (result.length >= count) break;
       final key = Dedupe.normalizeUrl(item.candidate.url);
       if (blocked.contains(key)) continue;
       if (!seen.add(key)) continue;
+      if (blockedTitles
+          .any((title) => Dedupe.titleSimilarity(title, item.title) >= 0.80)) {
+        continue;
+      }
+      if (keptTitles
+          .any((title) => Dedupe.titleSimilarity(title, item.title) >= 0.80)) {
+        continue;
+      }
       result.add(item);
+      keptTitles.add(item.title);
     }
     return result;
   }
@@ -516,15 +544,24 @@ class ModelFeed {
       final itemCategory = _knownCategory(rawCategory) ?? source.category;
       final image = ImageExtractor.fromFeedBlock(block, link);
 
+      // 来源表现来自抓取健康度：成功率和稳定产出比“是否官方源”更可靠。
+      // 没有历史时用 0.55 的中性基线，不会把新源直接判死。
+      final health =
+          SourceHealthStore.instance.scoreOf(source.url).clamp(0.0, 1.0);
+      final originBase = source.origin == 'default' ? 0.72 : 0.55;
+      final quality =
+          (originBase * 0.55 + (0.45 + health * 0.55) * 0.45).clamp(0.30, 0.92);
+
       items.add(Candidate(
         title: _decodeEntities(title).trim(),
         summary: _stripTags(decodedDesc),
         url: link,
         source: source.name,
+        sourceUrl: source.url,
         category: itemCategory,
         image: image,
         lang: source.lang,
-        sourceQuality: source.origin == 'default' ? 0.72 : 0.55,
+        sourceQuality: quality,
         publishedAt: _parseDate(date),
       ));
     }
@@ -558,55 +595,11 @@ class ModelFeed {
   }
 
   List<Candidate> _selectForModel(List<Candidate> ranked) {
-    if (ranked.isEmpty) return const [];
-    final selected = <Candidate>[];
-    final picked = <String>{};
-    final perSource = <String, int>{};
-    final perCategory = <String, int>{};
-
-    bool canAdd(Candidate candidate) {
-      if (selected.length >= _maxForModel) return false;
-      if (picked.contains(Dedupe.normalizeUrl(candidate.url))) return false;
-      if ((perSource[candidate.source] ?? 0) >= _maxPerSource) return false;
-      if ((perCategory[candidate.category] ?? 0) >= _maxPerCategory) {
-        return false;
-      }
-      return true;
-    }
-
-    void add(Candidate candidate) {
-      selected.add(candidate);
-      picked.add(Dedupe.normalizeUrl(candidate.url));
-      perSource[candidate.source] = (perSource[candidate.source] ?? 0) + 1;
-      perCategory[candidate.category] =
-          (perCategory[candidate.category] ?? 0) + 1;
-    }
-
-    // 中文源只有二十多个，但英文源有一百多个；先给中文留出三分之一，
-    // 否则模型看到的候选池会几乎全是英文。
-    for (final candidate in ranked) {
-      if (selected.length >= _minChinese) break;
-      if (candidate.lang != 'zh' || !canAdd(candidate)) continue;
-      add(candidate);
-    }
-
-    for (final candidate in ranked) {
-      if (selected.length >= _maxForModel) break;
-      if (!canAdd(candidate)) continue;
-      add(candidate);
-    }
-
-    // 领域补位：生活、美食、学术这类源数量少，避免被科技大源挤掉。
-    for (final category in ranked.map((e) => e.category).toSet()) {
-      if (selected.length >= _maxForModel) break;
-      if ((perCategory[category] ?? 0) > 0) continue;
-      for (final candidate in ranked) {
-        if (candidate.category != category || !canAdd(candidate)) continue;
-        add(candidate);
-        break;
-      }
-    }
-    return selected;
+    return FeedPoolPlanner.forModel(
+      ranked,
+      limit: _maxForModel,
+      minChinese: _minChinese,
+    );
   }
 
   /// 让模型推荐新的 RSS/Atom 源，验证可访问后才写入本地源列表。
@@ -737,7 +730,13 @@ $known
       final code = int.tryParse(m.group(1) ?? '');
       return code == null ? m.group(0)! : String.fromCharCode(code);
     });
-    return value;
+    // 不少英文 RSS 用弯引号；Noto Sans SC 回退时字距会突然变宽，
+    // 标题里看起来像“Powell’ s”。统一成直引号，排版更稳。
+    return value
+        .replaceAll('\u2018', "'")
+        .replaceAll('\u2019', "'")
+        .replaceAll('\u201C', '"')
+        .replaceAll('\u201D', '"');
   }
 
   DateTime? _parseDate(String raw) {
@@ -928,54 +927,14 @@ recommend 8 条候选池：优先贴合上面的关注方向，同时保留信�
     ProfileStore profile, {
     int limit = 40,
   }) {
+    // 先按预排序；规划器负责领域/来源覆盖和同源、同主题限流。
     final sorted = [...candidates]..sort((a, b) {
         final score = _preScore(b, profile).compareTo(_preScore(a, profile));
         return score != 0 ? score : b.title.compareTo(a.title);
       });
-
-    // 本地池是排序器的输入，不能把前 40 名全给同一个热点；否则模型失败
-    // 时，8 个推荐位会变成同一件事的八个转载。先按来源/领域/主题限流，
-    // 不够 40 条再放开限制补满。
-    final picked = <Candidate>[];
-    final seen = <String>{};
-    final perSource = <String, int>{};
-    final perCategory = <String, int>{};
-    final perTopic = <String, int>{};
-
-    bool tryAdd(Candidate candidate, {required bool limited}) {
-      if (picked.length >= limit) return false;
-      final url = Dedupe.normalizeUrl(candidate.url);
-      if (url.isNotEmpty && seen.contains(url)) return false;
-      final topic = _localTopic(candidate);
-      if (limited) {
-        if ((perSource[candidate.source] ?? 0) >= 2) return false;
-        if ((perCategory[candidate.category] ?? 0) >= 5) return false;
-        if ((perTopic[topic] ?? 0) >= 4) return false;
-      }
-      picked.add(candidate);
-      if (url.isNotEmpty) seen.add(url);
-      perSource[candidate.source] = (perSource[candidate.source] ?? 0) + 1;
-      perCategory[candidate.category] =
-          (perCategory[candidate.category] ?? 0) + 1;
-      perTopic[topic] = (perTopic[topic] ?? 0) + 1;
-      return true;
-    }
-
-    for (final candidate in sorted) {
-      if (picked.length >= limit) break;
-      tryAdd(candidate, limited: true);
-    }
-    for (final candidate in sorted) {
-      if (picked.length >= limit) break;
-      tryAdd(candidate, limited: false);
-    }
-    return picked.map((c) => _localItem(c, profile)).toList();
-  }
-
-  String _localTopic(Candidate candidate) {
-    final keywords = candidate.signal?.keywords ?? const <String>[];
-    if (keywords.isNotEmpty) return keywords.first.toLowerCase();
-    return candidate.category;
+    return FeedPoolPlanner.local(sorted, limit: limit)
+        .map((c) => _localItem(c, profile))
+        .toList();
   }
 
   CuratedItem _localItem(
@@ -1024,7 +983,10 @@ recommend 8 条候选池：优先贴合上面的关注方向，同时保留信�
         (c.image.isNotEmpty ? 0.02 : 0);
   }
 
-  List<RankCandidate> _toRankPool(List<CuratedItem> pool) {
+  List<RankCandidate> _toRankPool(
+    List<CuratedItem> pool,
+    ProfileStore profile,
+  ) {
     final result = <RankCandidate>[];
     for (final item in pool) {
       final c = item.candidate;
@@ -1041,6 +1003,8 @@ recommend 8 条候选池：优先贴合上面的关注方向，同时保留信�
             (c.sourceQuality + (c.image.isNotEmpty ? 0.04 : 0)).clamp(0.0, 1.0),
         specificity: signal?.specificity ?? 0.35,
         clickbait: signal?.clickbait ?? 0,
+        categoryFeedback: profile.categoryFeedback(c.category),
+        sourceFeedback: profile.sourceFeedback(c.source),
         keywords: item.keywords,
         publishedAt: c.publishedAt,
         hasImage: c.image.isNotEmpty,
@@ -1117,6 +1081,8 @@ class FeedDoc {
     this.dedupedCount = 0,
     this.analyzedCount = 0,
     this.rankedCount = 0,
+    this.localPoolCount = 0,
+    this.modelUsed = true,
   });
 
   final DateTime generatedAt;
@@ -1131,6 +1097,12 @@ class FeedDoc {
   final int dedupedCount;
   final int analyzedCount;
   final int rankedCount;
+
+  /// 本地兜底候选池大小；模型失败时用它确认是否仍有足够内容。
+  final int localPoolCount;
+
+  /// false 表示这份文档来自本地筛选，模型没有参与或没有返回可用结果。
+  final bool modelUsed;
 
   List<DigestItem> forMode(String mode) =>
       mode == 'explore' ? explore : recommend;
@@ -1147,6 +1119,8 @@ class FeedDoc {
         'deduped_count': dedupedCount,
         'analyzed_count': analyzedCount,
         'ranked_count': rankedCount,
+        'local_pool_count': localPoolCount,
+        'model_used': modelUsed,
       };
 
   factory FeedDoc.fromJson(Map<String, dynamic> json) => FeedDoc(
@@ -1172,6 +1146,9 @@ class FeedDoc {
         dedupedCount: (json['deduped_count'] as num?)?.toInt() ?? 0,
         analyzedCount: (json['analyzed_count'] as num?)?.toInt() ?? 0,
         rankedCount: (json['ranked_count'] as num?)?.toInt() ?? 0,
+        localPoolCount: (json['local_pool_count'] as num?)?.toInt() ?? 0,
+        // 旧缓存没有这个字段；不要因为升级就把旧版本的内容误标成本地版。
+        modelUsed: json['model_used'] as bool? ?? true,
       );
 
   static Map<String, dynamic> _itemToJson(DigestItem item) => {
@@ -1191,75 +1168,6 @@ class FeedDoc {
         'published_at': item.publishedAt?.toIso8601String(),
         'body': item.body,
       };
-}
-
-class Candidate {
-  const Candidate({
-    required this.title,
-    required this.summary,
-    required this.url,
-    required this.source,
-    required this.image,
-    this.category = '综合',
-    this.lang = 'zh',
-    this.sourceQuality = 0.6,
-    this.publishedAt,
-    this.signal,
-  });
-
-  final String title;
-  final String summary;
-  final String url;
-  final String source;
-  final String image;
-  final String category;
-  final String lang;
-  final double sourceQuality;
-  final DateTime? publishedAt;
-  final TitleSignal? signal;
-
-  Candidate copyWith({TitleSignal? signal, String? image}) => Candidate(
-        title: title,
-        summary: summary,
-        url: url,
-        source: source,
-        image: image ?? this.image,
-        category: category,
-        lang: lang,
-        sourceQuality: sourceQuality,
-        publishedAt: publishedAt,
-        signal: signal ?? this.signal,
-      );
-}
-
-class CuratedItem {
-  const CuratedItem({
-    required this.candidate,
-    required this.title,
-    required this.summary,
-    required this.reason,
-    required this.keywords,
-    required this.weight,
-    this.suggestedExplore = false,
-  });
-
-  final Candidate candidate;
-  final String title;
-  final String summary;
-  final String reason;
-  final List<String> keywords;
-  final double weight;
-  final bool suggestedExplore;
-
-  CuratedItem withImage(String image) => CuratedItem(
-        candidate: candidate.copyWith(image: image),
-        title: title,
-        summary: summary,
-        reason: reason,
-        keywords: keywords,
-        weight: weight,
-        suggestedExplore: suggestedExplore,
-      );
 }
 
 class _Curated {

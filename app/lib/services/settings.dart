@@ -66,6 +66,13 @@ class AppSettings extends ChangeNotifier {
     await _persist();
   }
 
+  /// 测试里不碰 path_provider，只改内存里的当前档位。
+  @visibleForTesting
+  void debugSetTextScale(double value) {
+    _textScale = value;
+    notifyListeners();
+  }
+
   Future<void> setStartTab(int value) async {
     if (_startTab == value) return;
     _startTab = value;

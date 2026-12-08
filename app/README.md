@@ -5,8 +5,8 @@
 <p align="center">
   <a href="https://flutter.dev"><img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white&style=flat-square"></a>
   <a href="https://developer.android.com"><img alt="Android" src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white&style=flat-square"></a>
-  <a href="RELEASE-0.7.4.md"><img alt="Version" src="https://img.shields.io/badge/version-0.7.4-5F6F57?style=flat-square"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-33%20passed-5F6F57?style=flat-square">
+  <a href="RELEASE-0.7.5.md"><img alt="Version" src="https://img.shields.io/badge/version-0.7.5-5F6F57?style=flat-square"></a>
+  <img alt="Tests" src="https://img.shields.io/badge/tests-49%20passed-5F6F57?style=flat-square">
   <a href="https://github.com/mmlswa/sift"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-mmlswa%2Fsift-181717?logo=github&style=flat-square"></a>
 </p>
 
@@ -14,7 +14,7 @@
   <sub>抓取在本地，排序在本地，读不完也没关系。</sub>
 </p>
 
-Sift 是一个 Flutter 写的 Android RSS 阅读器。它从随包的 152 个公开源里抓内容，在本机做标题分析、去重和排序，再把 64 条候选交给模型挑选、改写。最后落到屏幕上的，是 8 条推荐和 6 条探索。
+Sift 是一个 Flutter 写的 Android RSS 阅读器。它从随包的 152 个公开源里抓内容，在本机做标题分析、去重，并先保留领域和来源覆盖，再把 64 条候选交给模型挑选、改写。最后落到屏幕上的，是 8 条推荐和 6 条探索。
 
 没有账号，也没有云端内容库。源、画像、收藏和阅读记录都留在手机上。
 
@@ -40,7 +40,7 @@ RSS 没死，只是大多数阅读器把“未读”变成了另一种工作。S
 
 ## 几个设计选择
 
-**一屏一条。** 卡片按屏幕高度排，图片完整显示，标题和摘要不抢行。无图内容也有自己的版式，不会拿关键词水印硬填。
+**一屏一条，短内容两条。** 卡片按屏幕高度排，图片完整显示，标题和摘要不抢行。无图且内容很短的卡片两条一屏，避免一页只有几行字；带图或长文仍然独占一屏。无图内容也有自己的版式，不会拿关键词水印硬填。
 
 **先本地，后模型。** 抓源、标题预排序和本地排序先跑完，信息流立刻铺开；模型精排在后台继续，完成后替换。正在读的时候只挂一个“有新内容”胶囊，点一下才换。
 
@@ -54,8 +54,9 @@ RSS 没死，只是大多数阅读器把“未读”变成了另一种工作。S
 flowchart TD
     A["152 个随包源"] --> B["轮转抓取<br/>32 源 / 轮"]
     B --> C["标题分析 · 去重"]
-    C --> D["本地排序<br/>8 推荐 + 6 探索"]
-    C --> F["64 条候选"]
+    C --> P["候选池覆盖<br/>模型 64 条 / 本地 40 条"]
+    P --> D["本地排序<br/>8 推荐 + 6 探索"]
+    P --> F["64 条候选"]
     D --> E["先显示本地版"]
     F --> G["模型挑选 · 改写"]
     G --> H["后台替换"]
@@ -64,7 +65,7 @@ flowchart TD
 
     classDef local fill:#F7F3E8,stroke:#2B2B2B,stroke-width:1px,color:#1B1B1B;
     classDef model fill:#E8EEE4,stroke:#5F6F57,stroke-width:1px,color:#1B1B1B;
-    class A,B,C,D,E,I local;
+    class A,B,C,P,D,E,I local;
     class F,G,H model;
 ```
 
@@ -73,9 +74,10 @@ flowchart TD
 ## 功能
 
 - **152 个随包源**，20 个分类，国内与海外混合；每轮轮转抓取 32 个，单源 4 秒超时。
+- **候选池先覆盖再排序**：每个领域、每个已抓取来源先留代表，再按分数补齐，避免小领域在模型前被淘汰。
 - **站内阅读**：正文抓取成功就直接读；失败保留摘要和原文入口。
-- **收藏 / 稍后再看**：左右滑，状态存在本机。
-- **阅读画像**：收藏、稍后再看、读完和快速划过都会更新；21 天半衰期。
+- **收藏 / 稍后再看**：左右滑或点卡片底部按钮，状态存在本机。
+- **阅读画像**：收藏、稍后再看、读完和快速划过都会更新；行为权重平滑，21 天半衰期。
 - **模型可替换**：默认 DeepSeek，也可以填任意 OpenAI 兼容接口。
 - **缓存优先**：启动先读本地；5 分钟内不重复请求模型。
 
@@ -98,7 +100,7 @@ powershell -ExecutionPolicy Bypass -File tools/build_release.ps1
 
 不注入 Key 的构建会进入首次配置页。分发包把地址、模型名和 Key 通过 `--dart-define` 写进 APK；Key 也会存进系统安全存储，但不会进入仓库。
 
-33 项 Flutter 测试覆盖源目录、标题分析、去重、排序、图片提取和阅读页回退。
+49 项 Flutter 测试覆盖源目录、标题分析、去重、候选池覆盖、排序反馈、分页、图片提取、卡片布局和阅读页回退。
 
 ## 边界
 
@@ -109,7 +111,7 @@ powershell -ExecutionPolicy Bypass -File tools/build_release.ps1
 
 ## 版本
 
-当前 `0.7.4`。这一版把刷新拆成“本地先出、模型后到”，并把配图改成完整显示。详细记录见 [RELEASE-0.7.4.md](RELEASE-0.7.4.md)。
+当前 `0.7.5`。这一版先修候选池和排序：送模型前保留领域/来源覆盖，画像置信度改为连续曲线，收藏/稍后再看/读完/快速划过按强弱平滑进入排序；界面只做阅读体验的克制调整。详细记录见 [RELEASE-0.7.5.md](RELEASE-0.7.5.md)。
 
 ## 关于
 

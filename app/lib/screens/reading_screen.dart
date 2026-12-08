@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'dart:ui' show ImageFilter;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/digest_item.dart';
@@ -157,7 +158,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
                     if (hasImage) ...[
                       const SizedBox(height: 8),
                       SizedBox(
-                        height: 240,
+                        height: 260,
                         width: double.infinity,
                         child: _CoverImage(url: item.imageUrl),
                       ),
@@ -423,19 +424,37 @@ class _CoverImage extends StatelessWidget {
 
   final String url;
 
+  ImageProvider get _provider => url.startsWith('assets/')
+      ? AssetImage(url) as ImageProvider
+      : CachedNetworkImageProvider(url) as ImageProvider;
+
   @override
   Widget build(BuildContext context) {
-    if (url.startsWith('assets/')) {
-      return Image.asset(url,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) =>
-              Container(color: const Color(0xFFF0F0F2)));
-    }
-    return CachedNetworkImage(
-      imageUrl: url,
-      fit: BoxFit.cover,
-      placeholder: (_, __) => Container(color: const Color(0xFFF0F0F2)),
-      errorWidget: (_, __, ___) => Container(color: const Color(0xFFF0F0F2)),
+    final provider = _provider;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // 背景只负责填满，不裁掉前景信息图。
+        ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: Image(
+            image: provider,
+            fit: BoxFit.cover,
+            color: Colors.black.withValues(alpha: 0.20),
+            colorBlendMode: BlendMode.darken,
+            errorBuilder: (_, __, ___) =>
+                const ColoredBox(color: Color(0xFFE8E8EA)),
+          ),
+        ),
+        Center(
+          child: Image(
+            image: provider,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) =>
+                const ColoredBox(color: Color(0xFFF0F0F2)),
+          ),
+        ),
+      ],
     );
   }
 }

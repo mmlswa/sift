@@ -3,6 +3,7 @@ import 'package:sift/services/ranker.dart';
 
 RankCandidate candidate(
   String id, {
+  String? title,
   String source = 'source-a',
   String category = '科技',
   double relevance = 0.8,
@@ -10,6 +11,8 @@ RankCandidate candidate(
   double quality = 0.7,
   double specificity = 0.6,
   double clickbait = 0,
+  double categoryFeedback = 0,
+  double sourceFeedback = 0,
   List<String> keywords = const ['AI'],
   DateTime? publishedAt,
   bool exploreSuggested = false,
@@ -17,7 +20,7 @@ RankCandidate candidate(
 }) {
   return RankCandidate(
     id: id,
-    title: id,
+    title: title ?? id,
     source: source,
     category: category,
     match: match,
@@ -25,6 +28,8 @@ RankCandidate candidate(
     quality: quality,
     specificity: specificity,
     clickbait: clickbait,
+    categoryFeedback: categoryFeedback,
+    sourceFeedback: sourceFeedback,
     keywords: keywords,
     publishedAt: publishedAt ?? DateTime.now(),
     exploreSuggested: exploreSuggested,
@@ -47,7 +52,7 @@ void main() {
       expect(picked.where((e) => e.item.source == 'same').length, lessThan(5));
     });
 
-    test('caps one topic so eight slots are not eight reposts', () {
+    test('keeps a preferred topic to two slots, not eight reposts', () {
       final topics = ['生活', '美食', '学术', '旅行'];
       final pool = [
         for (var i = 0; i < 8; i++)
@@ -69,7 +74,8 @@ void main() {
       ];
       final picked = Ranker.recommend(pool, limit: 5, profileStrength: 2);
       expect(picked.where((e) => e.item.keywords.contains('大模型')).length,
-          lessThanOrEqualTo(1));
+          lessThanOrEqualTo(2));
+      expect(picked.length, 5);
       expect(picked.map((e) => e.item.category).toSet().length, greaterThan(1));
     });
 
@@ -124,9 +130,7 @@ void main() {
       final pool = [
         for (var i = 0; i < 5; i++)
           candidate('text-$i',
-              source: 'text-source-$i',
-              category: '生活',
-              relevance: 0.99),
+              source: 'text-source-$i', category: '生活', relevance: 0.99),
         for (var i = 0; i < 3; i++)
           candidate('image-$i',
               source: 'image-source-$i',
@@ -144,8 +148,7 @@ void main() {
       expect(picked.take(2).every((e) => e.item.hasImage), isTrue);
     });
 
-    test('exploration image quota reaches covers outside recommendation',
-        () {
+    test('exploration image quota reaches covers outside recommendation', () {
       final pool = [
         candidate('image-tech',
             source: 'a', category: '科技', relevance: 0.2, hasImage: true),
@@ -164,5 +167,76 @@ void main() {
       );
       expect(picked.first.item.hasImage, isTrue);
     });
+
+    test('personalization rises smoothly instead of flipping at a threshold',
+        () {
+      final relevant = candidate('relevant', match: 1.0, relevance: 0.50);
+      final fresh = candidate('fresh', match: 0, relevance: 0.85);
+
+      // 冷启动：没有画像证据时，先让高相关、新鲜的内容赢。
+      expect(
+        relevant.baseScore(0),
+        lessThan(fresh.baseScore(0)),
+      );
+      // 有足够反馈后，画像匹配才逐步超过新鲜优势。
+      expect(
+        relevant.baseScore(6),
+        greaterThan(fresh.baseScore(6)),
+      );
+      expect(RankerConfidence.at(0), 0);
+      expect(RankerConfidence.at(6), greaterThan(RankerConfidence.at(2)));
+      // 一次收藏的画像强度还不足以让个性化直接接管信息流。
+      expect(RankerConfidence.at(1), lessThan(0.30));
+      expect(RankerConfidence.at(10), greaterThan(0.80));
+    });
+
+    test('source feedback breaks a tie without changing content relevance', () {
+      final liked = candidate('liked', sourceFeedback: 0.8);
+      final neutral = candidate('neutral', sourceFeedback: 0);
+      final picked = Ranker.recommend(
+        [neutral, liked],
+        limit: 1,
+        profileStrength: 2,
+      );
+      expect(picked.first.item.id, 'liked');
+    });
+
+    test('exploration does not hard-drop a preferred category when it is all',
+        () {
+      final pool = [
+        for (var i = 0; i < 3; i++)
+          candidate('tech-$i',
+              source: 'tech-$i',
+              category: '科技',
+              relevance: 0.6,
+              keywords: const ['AI']),
+      ];
+      final picked = Ranker.explore(
+        pool,
+        limit: 2,
+        profileStrength: 2,
+        excludeCategories: {'科技'},
+      );
+      expect(picked.length, 2);
+    });
+
+    test('exploration can exclude a near-duplicate title from recommendation',
+        () {
+      final duplicate = candidate('duplicate', title: 'OpenAI 发布 GPT-6');
+      final other = candidate('other', title: '城市公园周末散步指南');
+      final picked = Ranker.explore(
+        [duplicate, other],
+        limit: 2,
+        profileStrength: 2,
+        excludeTitles: {'OpenAI发布GPT-6'},
+      );
+      expect(picked.map((e) => e.item.id), isNot(contains('duplicate')));
+    });
   });
+}
+
+/// 把排序器的画像置信度暴露给测试，避免测试复制公式。
+class RankerConfidence {
+  static double at(double strength) =>
+      RankCandidate.profileConfidence(strength);
 }

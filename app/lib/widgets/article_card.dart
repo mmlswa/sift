@@ -9,30 +9,38 @@ import '../theme.dart';
 /// 一条内容卡片。
 ///
 /// 版式借了杂志内页的骨架：顶部一条很细的来源/时间，正文先标题后摘要，
-/// 推荐理由单独一行，底部才是关键词和收藏状态。无图内容不再放巨型关键词
+/// 推荐理由单独一行，底部才是关键词和操作。无图内容不再放巨型关键词
 /// 水印，也不重复关键词，而是把正文整块居中，留白只做呼吸，不抢内容。
 ///
-/// 图片按原始横纵比适配：横图铺满封面，竖图完整显示并加一层模糊背景，
-/// 同时根据竖/横比例调整图片区域占比，避免竖图被裁掉主体。
+/// 图片按原始横纵比适配：全屏卡用 `contain` 完整显示，背后铺同一张图的
+/// 模糊放大版填满剩余区域；缩略图也尽量不裁掉信息图。
 class ArticleCard extends StatefulWidget {
   const ArticleCard({
     super.key,
     required this.item,
     this.onTap,
+    this.onSave,
+    this.onLater,
     this.compact = false,
     this.saved = false,
     this.readLater = false,
     this.opinion,
+    this.explore = false,
   });
 
   final DigestItem item;
   final VoidCallback? onTap;
+  final VoidCallback? onSave;
+  final VoidCallback? onLater;
   final bool compact;
   final bool saved;
   final bool readLater;
 
   /// like / dislike。为空表示还没表态。
   final String? opinion;
+
+  /// 探索流用一个小号文字标记区分，不额外加彩色标签。
+  final bool explore;
 
   @override
   State<ArticleCard> createState() => _ArticleCardState();
@@ -46,7 +54,10 @@ class _ArticleCardState extends State<ArticleCard> {
   bool get saved => widget.saved;
   bool get readLater => widget.readLater;
   String? get opinion => widget.opinion;
+  bool get explore => widget.explore;
   VoidCallback? get onTap => widget.onTap;
+  VoidCallback? get onSave => widget.onSave;
+  VoidCallback? get onLater => widget.onLater;
 
   @override
   void didUpdateWidget(covariant ArticleCard oldWidget) {
@@ -63,12 +74,21 @@ class _ArticleCardState extends State<ArticleCard> {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: SizedBox.expand(
-        child: compact ? _buildCompact() : _buildFull(),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 矮屏或大字号下，整屏卡改为半屏的紧凑骨架，优先保证标题、
+        // 摘要和操作不被裁切；普通手机仍保留完整的大图版式。
+        final useCompact = compact ||
+            constraints.maxHeight < 620 ||
+            (siftScale > 1.12 && constraints.maxHeight < 720);
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox.expand(
+            child: useCompact ? _buildCompact() : _buildFull(),
+          ),
+        );
+      },
     );
   }
 
@@ -95,13 +115,27 @@ class _ArticleCardState extends State<ArticleCard> {
     final time = _timeLabel;
     return Row(
       children: [
+        if (explore) ...[
+          Text(
+            '探索',
+            maxLines: 1,
+            style: siftText(
+              size: 9.5,
+              weight: FontWeight.w600,
+              spacing: 1.4,
+              height: 1.1,
+              color: kTertiary,
+            ),
+          ),
+          const _Dot(),
+        ],
         Text(
           _category.toUpperCase(),
           maxLines: 1,
           style: siftText(
             size: 9.5,
             weight: FontWeight.w700,
-            spacing: 1.8,
+            spacing: 1.6,
             height: 1.1,
             color: kInk,
           ),
@@ -131,11 +165,11 @@ class _ArticleCardState extends State<ArticleCard> {
     );
   }
 
-  Widget _reasonLine() {
+  Widget _reasonLine({int maxLines = 2}) {
     final reason = item.recommendationReason.trim();
     if (reason.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(top: 10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -144,7 +178,7 @@ class _ArticleCardState extends State<ArticleCard> {
             height: 3,
             margin: const EdgeInsets.only(top: 6),
             decoration: const BoxDecoration(
-              color: kAccent,
+              color: kTertiary,
               shape: BoxShape.circle,
             ),
           ),
@@ -152,7 +186,7 @@ class _ArticleCardState extends State<ArticleCard> {
           Expanded(
             child: Text(
               reason,
-              maxLines: 2,
+              maxLines: maxLines,
               overflow: TextOverflow.ellipsis,
               style: siftText(
                 size: 11.5,
@@ -166,10 +200,27 @@ class _ArticleCardState extends State<ArticleCard> {
     );
   }
 
+  Widget _cardAction({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onTap,
+    bool active = false,
+  }) {
+    if (onTap == null) return const SizedBox.shrink();
+    return IconButton(
+      onPressed: onTap,
+      tooltip: tooltip,
+      icon: Icon(icon, size: 17, color: active ? kInk : kTertiary),
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+      visualDensity: VisualDensity.compact,
+    );
+  }
+
   Widget _footer() {
     final tags = _keywords.take(3).map((e) => '# $e').join('   ');
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.only(top: 4),
       child: Row(
         children: [
           Expanded(
@@ -189,8 +240,18 @@ class _ArticleCardState extends State<ArticleCard> {
             const _StateMark('已赞', Icons.thumb_up_outlined),
           if (opinion == 'dislike')
             const _StateMark('少推', Icons.thumb_down_outlined),
-          if (saved) const _StateMark('收藏', Icons.bookmark_border),
-          if (readLater) const _StateMark('稍后', Icons.schedule),
+          _cardAction(
+            icon: saved ? Icons.bookmark : Icons.bookmark_border,
+            tooltip: saved ? '已收藏' : '收藏',
+            active: saved,
+            onTap: onSave,
+          ),
+          _cardAction(
+            icon: readLater ? Icons.schedule : Icons.schedule_outlined,
+            tooltip: readLater ? '已在稍后再看' : '稍后再看',
+            active: readLater,
+            onTap: onLater,
+          ),
         ],
       ),
     );
@@ -199,7 +260,7 @@ class _ArticleCardState extends State<ArticleCard> {
   Widget _buildFull() {
     final hasImage = item.imageUrl.isNotEmpty && !_imageFailed;
     final title = Text(
-      item.personalizedTitle,
+      item.personalizedTitle.isEmpty ? item.title : item.personalizedTitle,
       maxLines: 3,
       overflow: TextOverflow.ellipsis,
       style: siftText(
@@ -215,14 +276,14 @@ class _ArticleCardState extends State<ArticleCard> {
 
     if (hasImage) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(24, 10, 24, 16),
+        padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _metaRow(),
             const SizedBox(height: 8),
             Container(height: 1, color: kHairline),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Expanded(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(18),
@@ -233,16 +294,16 @@ class _ArticleCardState extends State<ArticleCard> {
                 ),
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 14),
             title,
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             rule,
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Text(
               item.summary,
-              maxLines: 4,
+              maxLines: 3,
               overflow: TextOverflow.ellipsis,
-              style: siftText(size: 15.5, height: 1.72, color: kSecondary),
+              style: siftText(size: 15.5, height: 1.7, color: kSecondary),
             ),
             _reasonLine(),
             _footer(),
@@ -252,7 +313,7 @@ class _ArticleCardState extends State<ArticleCard> {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 14, 24, 16),
+      padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -266,24 +327,25 @@ class _ArticleCardState extends State<ArticleCard> {
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: constraints.maxHeight),
                   child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisAlignment: MainAxisAlignment.start,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      const SizedBox(height: 18),
                       title,
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       rule,
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
                       Text(
                         item.summary,
-                        maxLines: 8,
+                        maxLines: 7,
                         overflow: TextOverflow.ellipsis,
                         style: siftText(
                           size: 15.5,
-                          height: 1.72,
+                          height: 1.7,
                           color: kSecondary,
                         ),
                       ),
-                      _reasonLine(),
+                      _reasonLine(maxLines: 1),
                     ],
                   ),
                 ),
@@ -302,25 +364,25 @@ class _ArticleCardState extends State<ArticleCard> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          item.personalizedTitle,
+          item.personalizedTitle.isEmpty ? item.title : item.personalizedTitle,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: siftText(
-            size: 21,
+            size: 20,
             damp: 0.5,
-            height: 1.3,
+            height: 1.28,
             spacing: -0.3,
             weight: FontWeight.w700,
             color: kInk,
           ),
         ),
-        const SizedBox(height: 7),
+        const SizedBox(height: 6),
         Expanded(
           child: Text(
             item.summary,
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
-            style: siftText(size: 14, height: 1.65, color: kSecondary),
+            style: siftText(size: 14, height: 1.6, color: kSecondary),
           ),
         ),
         _footer(),
@@ -328,25 +390,25 @@ class _ArticleCardState extends State<ArticleCard> {
     );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 10, 24, 10),
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _metaRow(),
-          const SizedBox(height: 7),
+          const SizedBox(height: 6),
           Container(height: 1, color: kHairline),
-          const SizedBox(height: 9),
+          const SizedBox(height: 7),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(child: body),
                 if (hasImage) ...[
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 12),
                   SizedBox(
-                    width: 88,
+                    width: 84,
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       child: _Cover(
                         url: item.imageUrl,
                         width: double.infinity,
@@ -388,7 +450,7 @@ class _StateMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 10),
+      padding: const EdgeInsets.only(left: 6),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -453,7 +515,12 @@ class _Cover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = _provider;
-    if (compact) return _image(provider, BoxFit.cover);
+    if (compact) {
+      return ColoredBox(
+        color: const Color(0xFFF0F0F2),
+        child: _image(provider, BoxFit.contain),
+      );
+    }
 
     return Stack(
       fit: StackFit.expand,

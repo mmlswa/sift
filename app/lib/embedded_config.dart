@@ -24,9 +24,8 @@ class EmbeddedConfig {
     if (!hasKey) return null;
     return ModelConfig(
       apiKey: apiKey.trim(),
-      baseUrl: baseUrl.trim().isEmpty
-          ? 'https://api.deepseek.com'
-          : baseUrl.trim(),
+      baseUrl:
+          baseUrl.trim().isEmpty ? 'https://api.deepseek.com' : baseUrl.trim(),
       model: model.trim().isEmpty ? 'deepseek-flash' : model.trim(),
     );
   }
