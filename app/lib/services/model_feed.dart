@@ -15,6 +15,7 @@ import 'feed_pool.dart';
 import 'image_extractor.dart';
 import 'key_store.dart';
 import 'keyword_library.dart';
+import 'language.dart';
 import 'profile_store.dart';
 import 'ranker.dart';
 import 'source_health.dart';
@@ -40,7 +41,16 @@ class ModelFeed {
 
   /// 送进模型的候选上限由 FeedPoolPlanner 控制。
   static const _maxForModel = 64;
-  static const _minChinese = 36;
+  static const _minPreferred = 36;
+
+  /// 首轮直接铺约 40 条推荐；探索保留 16 条。尾部补货每次只加一小批，
+  /// 避免一次刷新把内存和模型额度都撑大。
+  static const _initialRecommend = 40;
+  static const _initialExplore = 16;
+  static const _moreRecommend = 12;
+  static const _moreExplore = 6;
+  static const _localPoolLimit = 64;
+  static const _coverWindow = 18;
 
   static bool _discoveringSources = false;
 
@@ -66,9 +76,8 @@ class ModelFeed {
     final cached = await _readDoc();
     // 有缓存先给缓存，哪怕已经过期。抓取和模型调用都要几十秒，
     // 不该让用户每次打开都盯着“正在取内容”；刷新按钮仍然强制重生成。
-    if (!force &&
-        cached != null &&
-        (cached.recommend.isNotEmpty || cached.explore.isNotEmpty)) {
+    // 0.7.6 的缓存只有 8+6，不足以支撑连续下滑，遇到时重新生成。
+    if (!force && cached != null && isQueueReady(cached)) {
       return cached;
     }
     try {
@@ -80,7 +89,36 @@ class ModelFeed {
     }
   }
 
-  Future<FeedDoc> refresh({void Function(FeedDoc)? onLocalReady}) async {
+  /// 首轮刷新：约 40 条推荐 + 16 条探索。
+  Future<FeedDoc> refresh({void Function(FeedDoc)? onLocalReady}) {
+    return _generate(
+      recommendLimit: _initialRecommend,
+      exploreLimit: _initialExplore,
+      writeCache: true,
+      discoverSources: true,
+      onLocalReady: onLocalReady,
+    );
+  }
+
+  /// 尾部补货：抓下一批源，只产出 12+6 条，交给界面 append。
+  /// 不覆盖本地缓存，避免下次启动只剩补货这一小批。
+  Future<FeedDoc> loadMore() {
+    return _generate(
+      recommendLimit: _moreRecommend,
+      exploreLimit: _moreExplore,
+      writeCache: false,
+      discoverSources: false,
+    );
+  }
+
+  Future<FeedDoc> _generate({
+    required int recommendLimit,
+    required int exploreLimit,
+    required bool writeCache,
+    required bool discoverSources,
+    void Function(FeedDoc)? onLocalReady,
+  }) async {
+    final preferredLang = SystemLanguage.preferred();
     final config = await KeyStore.instance.load();
     final store = SourceStore();
     final sources = await store.load();
@@ -90,25 +128,30 @@ class ModelFeed {
 
     // 源发现只影响下一轮，不阻塞本轮刷新。此前它排在抓取前，
     // 每天第一次刷新会白等一次模型 + 5 个源探测。
-    final shouldDiscover = config != null &&
+    final shouldDiscover = discoverSources &&
+        config != null &&
         config.apiKey.isNotEmpty &&
         DateTime.now().difference(sources.discoveredAt) >
             const Duration(hours: 24);
 
-    final batch = await store.takeBatch(_fetchBatch);
+    final batch =
+        await store.takeBatch(_fetchBatch, preferredLang: preferredLang);
     final collected = await _collect(batch);
     final analyzed = _analyze(collected, profile);
     final deduped = _dedupe(analyzed, profile);
-    final candidates = _selectForModel(deduped);
+    final candidates = _selectForModel(deduped, preferredLang);
     final totalSources = sources.sources.length;
 
     // 本地池先成一份可读版面，不等模型。用户点刷新后先看到这一版，
     // 模型精排完成后再在不打断阅读的前提下替换。
-    final localPool = _localPool(deduped, profile, limit: 40);
+    final localPool = _localPool(deduped, profile, limit: _localPoolLimit);
     final localRankPool = _toRankPool(localPool, profile);
     final localDoc = _buildDocFromPool(
       localRankPool,
       profile,
+      recommendLimit: recommendLimit,
+      exploreLimit: exploreLimit,
+      preferredLang: preferredLang,
       totalSources: totalSources,
       fetchedSourceCount: batch.length,
       candidateCount: collected.length,
@@ -142,23 +185,35 @@ class ModelFeed {
       throw const FormatException('没有取到可用内容');
     }
 
-    // 先取一个 18 条的候选窗，把缺图条目补上原文页封面，再定最终 8+6。
-    // 这样图片配额不是等排版完才补，避免首页被无图卡片占满。
+    // 先取一个 18 条的候选窗，把缺图条目补上原文页封面，再定最终版面。
+    // 只补首屏窗口，不为了 40 条队列给每篇都抓一次原文页。
     final coverWindowRanked = Ranker.recommend(
       rankPool,
-      limit: 18,
+      limit: min(_coverWindow, rankPool.length),
       profileStrength: profile.strength,
+      preferredLang: preferredLang,
+      minPreferred: _preferredQuota(min(_coverWindow, rankPool.length)),
     );
     final coverWindow =
         coverWindowRanked.map((e) => e.item.payload as CuratedItem).toList();
     final enrichedWindow = await _enrichCovers(coverWindow);
-    final finalRankPool = _toRankPool(enrichedWindow, profile);
+    final enrichedByUrl = {
+      for (final item in enrichedWindow)
+        Dedupe.normalizeUrl(item.candidate.url): item,
+    };
+    final fullPool = pool
+        .map((item) =>
+            enrichedByUrl[Dedupe.normalizeUrl(item.candidate.url)] ?? item)
+        .toList();
+    final finalRankPool = _toRankPool(fullPool, profile);
 
     final recommendRanked = Ranker.recommend(
       finalRankPool,
-      limit: 8,
+      limit: recommendLimit,
       profileStrength: profile.strength,
-      minImages: 7,
+      minImages: min(7, recommendLimit ~/ 5),
+      preferredLang: preferredLang,
+      minPreferred: _preferredQuota(recommendLimit),
     );
     final recommendItems =
         recommendRanked.map((e) => e.item.payload as CuratedItem).toList();
@@ -175,34 +230,34 @@ class ModelFeed {
 
     final exploreRanked = Ranker.explore(
       finalRankPool,
-      limit: 6,
+      limit: exploreLimit,
       profileStrength: profile.strength,
       excludeIds: recommendIds,
       excludeTitles: recommendTitles,
       excludeCategories: recommendCategories,
       excludeSources: recommendSources,
       excludeTopics: recommendTopics,
-      minImages: 5,
+      minImages: min(5, exploreLimit ~/ 3),
+      preferredLang: preferredLang,
+      minPreferred: _preferredQuota(exploreLimit),
     );
     final exploreItems =
         exploreRanked.map((e) => e.item.payload as CuratedItem).toList();
 
-    // 池子不够时用已补过封面的候选窗补齐，不因为一次模型输出不稳定让首页缺卡。
-    final paddedRecommend = _pad(recommendItems, enrichedWindow, 8);
-    final paddedExplore =
-        _pad(exploreItems, enrichedWindow, 6, exclude: paddedRecommend);
-    final withCovers = await Future.wait([
-      _enrichCovers(paddedRecommend),
-      _enrichCovers(paddedExplore),
-    ]);
-    final filledRecommend = withCovers[0];
-    final filledExplore = withCovers[1];
+    // 池子不够时用整份候选池补齐，不因为一次模型输出不稳定让队列缺卡。
+    final paddedRecommend = _pad(recommendItems, fullPool, recommendLimit);
+    final paddedExplore = _pad(
+      exploreItems,
+      fullPool,
+      exploreLimit,
+      exclude: paddedRecommend,
+    );
 
     final doc = FeedDoc(
       generatedAt: DateTime.now(),
-      recommend: _toItems(filledRecommend),
-      explore: _toItems(filledExplore),
-      keywords: _keywordWeights(filledRecommend, filledExplore),
+      recommend: _toItems(paddedRecommend),
+      explore: _toItems(paddedExplore),
+      keywords: _keywordWeights(paddedRecommend, paddedExplore),
       sourceCount: totalSources,
       fetchedSourceCount: batch.length,
       candidateCount: collected.length,
@@ -212,17 +267,22 @@ class ModelFeed {
       localPoolCount: localPool.length,
       modelUsed: modelUsed,
     );
-    await _writeDoc(doc);
+    if (writeCache) await _writeDoc(doc);
     if (shouldDiscover) {
       _scheduleSourceDiscovery(store, sources, config);
     }
     return doc;
   }
 
+  int _preferredQuota(int limit) => (limit * 0.75).round();
+
   /// 本地快速版面：不做封面补抓、不调模型，先把 RSS 里已有内容排出来。
   FeedDoc _buildDocFromPool(
     List<RankCandidate> rankPool,
     ProfileStore profile, {
+    required int recommendLimit,
+    required int exploreLimit,
+    required String preferredLang,
     required int totalSources,
     required int fetchedSourceCount,
     required int candidateCount,
@@ -232,8 +292,10 @@ class ModelFeed {
   }) {
     final recommendRanked = Ranker.recommend(
       rankPool,
-      limit: 8,
+      limit: recommendLimit,
       profileStrength: profile.strength,
+      preferredLang: preferredLang,
+      minPreferred: _preferredQuota(recommendLimit),
     );
     final recommendItems =
         recommendRanked.map((e) => e.item.payload as CuratedItem).toList();
@@ -249,21 +311,31 @@ class ModelFeed {
     };
     final exploreRanked = Ranker.explore(
       rankPool,
-      limit: 6,
+      limit: exploreLimit,
       profileStrength: profile.strength,
       excludeIds: recommendIds,
       excludeTitles: recommendTitles,
       excludeCategories: recommendCategories,
       excludeSources: recommendSources,
       excludeTopics: recommendTopics,
+      preferredLang: preferredLang,
+      minPreferred: _preferredQuota(exploreLimit),
     );
     final exploreItems =
         exploreRanked.map((e) => e.item.payload as CuratedItem).toList();
+    final allItems = rankPool.map((e) => e.payload as CuratedItem).toList();
+    final filledRecommend = _pad(recommendItems, allItems, recommendLimit);
+    final filledExplore = _pad(
+      exploreItems,
+      allItems,
+      exploreLimit,
+      exclude: filledRecommend,
+    );
     return FeedDoc(
       generatedAt: DateTime.now(),
-      recommend: _toItems(recommendItems),
-      explore: _toItems(exploreItems),
-      keywords: _keywordWeights(recommendItems, exploreItems),
+      recommend: _toItems(filledRecommend),
+      explore: _toItems(filledExplore),
+      keywords: _keywordWeights(filledRecommend, filledExplore),
       sourceCount: totalSources,
       fetchedSourceCount: fetchedSourceCount,
       candidateCount: candidateCount,
@@ -392,6 +464,11 @@ class ModelFeed {
   }
 
   Future<FeedDoc?> readCached() => _readDoc();
+
+  /// 本地缓存是否已经够连续下滑；0.7.6 的 8+6 需要重生成。
+  bool isQueueReady(FeedDoc doc) =>
+      doc.recommend.length >= _initialRecommend &&
+      doc.explore.length >= _initialExplore;
   Future<void> clear() async {
     try {
       final file = await _file();
@@ -599,11 +676,15 @@ class ModelFeed {
     );
   }
 
-  List<Candidate> _selectForModel(List<Candidate> ranked) {
+  List<Candidate> _selectForModel(
+    List<Candidate> ranked,
+    String preferredLang,
+  ) {
     return FeedPoolPlanner.forModel(
       ranked,
       limit: _maxForModel,
-      minChinese: _minChinese,
+      preferredLang: preferredLang,
+      minPreferred: _minPreferred,
     );
   }
 
@@ -804,8 +885,11 @@ $known
         : top.map((e) => '${e.term} ${e.weight.toStringAsFixed(1)}').join('、');
     final categoryLine =
         cats.isEmpty ? '' : '\n近期常看领域：${cats.map((e) => e.term).join('、')}';
+    final preferredLang = SystemLanguage.preferred();
+    final preferredLabel = SystemLanguage.label(preferredLang);
     final prompt = '''
 用户长期关注（权重越高越相关）：$profileLine$categoryLine
+设备系统语言：$preferredLabel（内容标签 $preferredLang）。优先选择该语言内容，其他语言只保留少量探索位。
 
 候选项（已按标题关键词和画像预排序，编号只能用于本列表）：
 ${lines.join('\n')}
@@ -814,9 +898,9 @@ ${lines.join('\n')}
 {"recommend":[{"i":0,"title":"中文标题","summary":"2 句、60-110 字中文摘要","reason":"一句推荐理由","keywords":["词1","词2"],"weight":0.9}],
  "explore":[{"i":5,"title":"...","summary":"...","reason":"...","keywords":["..."],"weight":0.6}]}
 recommend 8 条候选池：优先贴合上面的关注方向，同时保留信息密度；explore 6 条候选池：主动跳出画像，优先选不同领域、新鲜、可能让人眼前一亮的内容。
-这是候选池，客户端会再按来源、领域和关键词多样性选出最终的 8 + 6 条，所以宁可多给几条不同方向的，不要凑重复。
+你只需要输出这 8 + 6 条候选，不要输出更多；客户端会再按来源、领域和关键词多样性做最终排版，所以宁可多给几条不同方向的，不要凑重复。
 同一条内容不要重复出现；recommend 里同一领域不超过 4 条，explore 尽量来自 4 个以上不同领域。
-中英文都要保留，中文不少于 4 条；不要把英文标题直接丢给中文读者，标题和摘要要改写成人话。
+中英文都要保留，$preferredLabel不少于 4 条；不要把英文标题直接丢给中文读者，标题和摘要要改写成人话。
 标题和摘要要像人写的，不堆形容词，不写"重磅""炸裂"。摘要先给结论或信息点，再用第二句补背景；只写候选里已有的事实，不补充数字。
 同等质量下优先选择带 [图] 的候选，尽量让一半以上条目有配图；没有合适图片时不要硬凑。''';
 
@@ -1002,6 +1086,7 @@ recommend 8 条候选池：优先贴合上面的关注方向，同时保留信�
         title: item.title,
         source: c.source,
         category: c.category,
+        lang: c.lang,
         match: signal?.profileScore ?? 0,
         relevance: item.weight,
         quality:

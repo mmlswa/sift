@@ -42,6 +42,8 @@ class _FeedScreenState extends State<FeedScreen> {
   final Map<String, String> _opinions = {};
   final Set<int> _loaded = {};
   final Set<int> _busy = {};
+  final Set<int> _moreBusy = {};
+  final Map<int, DateTime> _moreAfter = {};
 
   int _tab = 0;
   bool _booting = true;
@@ -88,8 +90,7 @@ class _FeedScreenState extends State<FeedScreen> {
     // 先读本地内容库，让用户马上开始读；抓取和模型调用放到后台，
     // 不阻塞首屏。没有缓存时才等第一轮生成。
     final cached = await _feed.readCached();
-    if (cached != null &&
-        (cached.recommend.isNotEmpty || cached.explore.isNotEmpty)) {
+    if (cached != null && _feed.isQueueReady(cached)) {
       if (!mounted) return;
       setState(() {
         _applyDoc(cached, reset: true);
@@ -215,7 +216,11 @@ class _FeedScreenState extends State<FeedScreen> {
       _toast('演示内容是内置的');
       return;
     }
-    if (_busy.contains(tab) || _backgroundRefreshing) return;
+    if (_busy.contains(tab) ||
+        _moreBusy.contains(tab) ||
+        _backgroundRefreshing) {
+      return;
+    }
     _busy.add(tab);
     if (mounted) setState(() {});
     try {
@@ -388,7 +393,8 @@ class _FeedScreenState extends State<FeedScreen> {
         _controller.jumpToPage(0);
         return;
       }
-      _toast('这批看完了，点右上角刷新获取新内容');
+      _maybePrefetch(_tab, force: true);
+      _toast(_moreBusy.contains(_tab) ? '正在补充后面的内容…' : '后面还有，正在补充');
       return;
     }
     _controller.nextPage(
@@ -412,9 +418,61 @@ class _FeedScreenState extends State<FeedScreen> {
     );
   }
 
-  /// 内容一次生成一批，后台静默补货会额外消耗模型额度，这里不自动触发。
-  void _maybePrefetch(int tab) {
-    return;
+  /// 内容一次生成一批，但队列接近末尾时自动续抓一小批，追加到当前栏尾部。
+  /// 这样用户从首屏开始可以连续下滑，不需要停下来点右上角刷新。
+  void _maybePrefetch(int tab, {bool force = false}) {
+    if (_localMode ||
+        _busy.contains(tab) ||
+        _moreBusy.contains(tab) ||
+        _backgroundRefreshing) {
+      return;
+    }
+    final pages = _pages[tab] ?? const <List<DigestItem>>[];
+    if (pages.isEmpty) return;
+    final remaining = pages.length - ((_index[tab] ?? 0) + 1);
+    if (!force && remaining > 8) return;
+    final after = _moreAfter[tab];
+    if (after != null && DateTime.now().isBefore(after)) return;
+    unawaited(_loadMore(tab));
+  }
+
+  Future<void> _loadMore(int tab) async {
+    if (_localMode ||
+        _moreBusy.contains(tab) ||
+        _busy.contains(tab) ||
+        _backgroundRefreshing) {
+      return;
+    }
+    _moreBusy.add(tab);
+    if (mounted) setState(() {});
+    try {
+      final doc = await _feed.loadMore();
+      if (!mounted) return;
+      final incoming = doc.forMode(_mode(tab));
+      final existing = {
+        for (final item in _items[tab] ?? const <DigestItem>[]) item.articleId,
+      };
+      final fresh =
+          incoming.where((item) => !existing.contains(item.articleId)).toList();
+      if (fresh.isEmpty) {
+        // 连续两轮都撞到已有内容时先停一会儿，避免每翻一页都打模型。
+        _moreAfter[tab] = DateTime.now().add(const Duration(seconds: 20));
+        return;
+      }
+      setState(() {
+        _localTab[tab] = !doc.modelUsed;
+        _apply(
+          tab,
+          FeedBatch(items: fresh, pages: const [], cached: false),
+          append: true,
+        );
+      });
+    } catch (_) {
+      _moreAfter[tab] = DateTime.now().add(const Duration(seconds: 20));
+    } finally {
+      _moreBusy.remove(tab);
+      if (mounted) setState(() {});
+    }
   }
 
   @override
@@ -445,11 +503,15 @@ class _FeedScreenState extends State<FeedScreen> {
               onTab: _switchTab,
               onSettings: _openSettings,
               onRefresh: () => _refresh(_tab),
-              busy: _busy.contains(_tab) || _backgroundRefreshing),
+              busy: _busy.contains(_tab) ||
+                  _moreBusy.contains(_tab) ||
+                  _backgroundRefreshing),
           Expanded(
             child: _EmptyState(
               message: _error ?? '这一栏还没有内容。重新加载一批，或先检查模型设置。',
-              busy: _busy.contains(_tab) || _backgroundRefreshing,
+              busy: _busy.contains(_tab) ||
+                  _moreBusy.contains(_tab) ||
+                  _backgroundRefreshing,
               onRetry: () => _refresh(_tab),
               onSettings: _openSettings,
             ),
@@ -465,7 +527,9 @@ class _FeedScreenState extends State<FeedScreen> {
           onTab: _switchTab,
           onSettings: _openSettings,
           onRefresh: () => _refresh(_tab),
-          busy: _busy.contains(_tab) || _backgroundRefreshing,
+          busy: _busy.contains(_tab) ||
+              _moreBusy.contains(_tab) ||
+              _backgroundRefreshing,
         ),
         Expanded(
           child: IndexedStack(
@@ -485,7 +549,7 @@ class _FeedScreenState extends State<FeedScreen> {
     final pages = _pages[tab] ?? const <List<DigestItem>>[];
     if (pages.isEmpty) {
       return Center(
-        child: _busy.contains(tab)
+        child: _busy.contains(tab) || _moreBusy.contains(tab)
             ? const SizedBox(
                 width: 20,
                 height: 20,
@@ -497,7 +561,9 @@ class _FeedScreenState extends State<FeedScreen> {
         ? const _OfflineBadge()
         : _localTab[tab] == true
             ? _LocalBadge(
-                preview: _busy.contains(tab) || _backgroundRefreshing,
+                preview: _busy.contains(tab) ||
+                    _moreBusy.contains(tab) ||
+                    _backgroundRefreshing,
               )
             : null;
     return Stack(

@@ -125,7 +125,8 @@ List<List<String>> paginate(List<DigestItem> items) {
   final candidates = <({int index, int priority})>[];
   for (var i = 0; i + 1 < items.length; i++) {
     if (canPair(items[i], items[i + 1])) {
-      candidates.add((index: i, priority: pairPriority(items[i], items[i + 1])));
+      candidates
+          .add((index: i, priority: pairPriority(items[i], items[i + 1])));
     }
   }
   candidates.sort((a, b) {

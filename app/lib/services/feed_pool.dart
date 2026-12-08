@@ -17,8 +17,15 @@ class FeedPoolPlanner {
     List<Candidate> ranked, {
     int limit = 64,
     int minChinese = 36,
+    String preferredLang = '',
+    int minPreferred = 0,
   }) {
     if (ranked.isEmpty || limit <= 0) return const [];
+    final language = preferredLang.trim().toLowerCase();
+    final languageQuota = language.isEmpty
+        ? minChinese
+        : (minPreferred > 0 ? minPreferred : minChinese);
+    final languageTarget = language.isEmpty ? 'zh' : language;
     final selected = <Candidate>[];
     final seenUrls = <String>{};
     final perSource = <String, int>{};
@@ -39,6 +46,21 @@ class FeedPoolPlanner {
       perSource[candidate.source] = (perSource[candidate.source] ?? 0) + 1;
       perCategory[candidate.category] =
           (perCategory[candidate.category] ?? 0) + 1;
+    }
+
+    // 0) 系统语言优先：先给语言配额留座，再让领域/来源代表补位。
+    // 如果先跑领域代表，遇到领域很多的候选池会把名额提前花光。
+    var preferred = 0;
+    if (language.isNotEmpty) {
+      for (final candidate in ranked) {
+        if (preferred >= languageQuota || selected.length >= limit) break;
+        if (!_sameLanguage(candidate.lang, languageTarget) ||
+            !canAdd(candidate)) {
+          continue;
+        }
+        add(candidate);
+        preferred++;
+      }
     }
 
     // 1) 每个领域先留一个代表。小领域源少，不能等全局补位。
@@ -65,13 +87,17 @@ class FeedPoolPlanner {
       }
     }
 
-    // 3) 中文源数量少，先补到最低配额，避免英文大源把中文挤没。
-    var chinese = selected.where((e) => e.lang == 'zh').length;
+    // 3) 系统语言源补到配额；没有显式偏好时仍保持原来的中文兜底。
+    preferred =
+        selected.where((e) => _sameLanguage(e.lang, languageTarget)).length;
     for (final candidate in ranked) {
-      if (chinese >= minChinese || selected.length >= limit) break;
-      if (candidate.lang != 'zh' || !canAdd(candidate)) continue;
+      if (preferred >= languageQuota || selected.length >= limit) break;
+      if (!_sameLanguage(candidate.lang, languageTarget) ||
+          !canAdd(candidate)) {
+        continue;
+      }
       add(candidate);
-      chinese++;
+      preferred++;
     }
 
     // 4) 剩余名额按预排序分数补满。
@@ -80,6 +106,13 @@ class FeedPoolPlanner {
       if (canAdd(candidate)) add(candidate);
     }
     return selected;
+  }
+
+  static bool _sameLanguage(String a, String b) {
+    if (b.isEmpty) return false;
+    final left = a.trim().toLowerCase().split(RegExp(r'[-_]')).first;
+    final right = b.trim().toLowerCase().split(RegExp(r'[-_]')).first;
+    return left == right;
   }
 
   /// 本地兜底池。

@@ -14,6 +14,7 @@ RankCandidate candidate(
   double categoryFeedback = 0,
   double sourceFeedback = 0,
   List<String> keywords = const ['AI'],
+  String lang = 'zh',
   DateTime? publishedAt,
   bool exploreSuggested = false,
   bool hasImage = false,
@@ -23,6 +24,7 @@ RankCandidate candidate(
     title: title ?? id,
     source: source,
     category: category,
+    lang: lang,
     match: match,
     relevance: relevance,
     quality: quality,
@@ -231,6 +233,63 @@ void main() {
         excludeTitles: {'OpenAI发布GPT-6'},
       );
       expect(picked.map((e) => e.item.id), isNot(contains('duplicate')));
+    });
+
+    test('system language gets a quota but other languages still fill rest',
+        () {
+      final pool = [
+        for (var i = 0; i < 24; i++)
+          candidate(
+            'zh-$i',
+            source: 'zh-$i',
+            category: 'zh-cat-$i',
+            lang: 'zh',
+            relevance: 0.35,
+            keywords: ['zh-topic-$i'],
+          ),
+        for (var i = 0; i < 24; i++)
+          candidate(
+            'en-$i',
+            source: 'en-$i',
+            category: 'en-cat-$i',
+            lang: 'en',
+            relevance: 0.95,
+            keywords: ['en-topic-$i'],
+          ),
+      ];
+      final picked = Ranker.recommend(
+        pool,
+        limit: 20,
+        profileStrength: 2,
+        preferredLang: 'zh',
+        minPreferred: 15,
+      );
+      expect(picked.length, 20);
+      expect(picked.where((e) => e.item.lang == 'zh').length,
+          greaterThanOrEqualTo(15));
+      expect(picked.where((e) => e.item.lang == 'en'), isNotEmpty);
+    });
+
+    test('language quota falls back when the preferred pool is exhausted', () {
+      final pool = [
+        candidate('zh-1', source: 'zh-1', lang: 'zh', category: '生活'),
+        candidate('zh-2', source: 'zh-2', lang: 'zh', category: '美食'),
+        for (var i = 0; i < 8; i++)
+          candidate('en-$i',
+              source: 'en-$i',
+              lang: 'en',
+              category: 'en-cat-$i',
+              keywords: ['en-topic-$i']),
+      ];
+      final picked = Ranker.recommend(
+        pool,
+        limit: 8,
+        profileStrength: 2,
+        preferredLang: 'zh',
+        minPreferred: 6,
+      );
+      expect(picked.length, 8);
+      expect(picked.where((e) => e.item.lang == 'zh').length, 2);
     });
   });
 }

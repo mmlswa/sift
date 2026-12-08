@@ -16,6 +16,7 @@ class RankCandidate {
     required this.specificity,
     required this.clickbait,
     required this.keywords,
+    this.lang = 'zh',
     this.categoryFeedback = 0,
     this.sourceFeedback = 0,
     this.publishedAt,
@@ -28,6 +29,9 @@ class RankCandidate {
   final String title;
   final String source;
   final String category;
+
+  /// 内容语言标签，用于系统语言配额，不参与内容价值评分。
+  final String lang;
 
   /// 画像匹配，0–1。主要来自标题提词与主题，不包含来源偏好。
   final double match;
@@ -132,8 +136,12 @@ class Ranker {
     Set<String> excludeTitles = const {},
     bool explore = false,
     int minImages = 0,
+    String preferredLang = '',
+    int minPreferred = 0,
   }) {
     if (pool.isEmpty || limit <= 0) return const [];
+    final language = preferredLang.trim().toLowerCase();
+    final languageQuota = language.isEmpty ? 0 : minPreferred.clamp(0, limit);
     final available = pool
         .where((item) =>
             !excludeIds.contains(item.id) &&
@@ -143,9 +151,11 @@ class Ranker {
     final sourceCount = <String, int>{};
     final categoryCount = <String, int>{};
     final topicCount = <String, int>{};
+    var preferredCount = 0;
 
     while (picked.length < limit && available.isNotEmpty) {
       final needImage = picked.length < minImages;
+      final needLanguage = languageQuota > 0 && preferredCount < languageQuota;
       var bestIndex = -1;
       var bestValue = double.negativeInfinity;
       var fallbackIndex = 0;
@@ -176,7 +186,8 @@ class Ranker {
         final eligible = sourceLoad < _maxPerSource &&
             categoryLoad < _maxPerCategory &&
             topicLoad < _maxPerTopic &&
-            (!needImage || item.hasImage);
+            (!needImage || item.hasImage) &&
+            (!needLanguage || _sameLanguage(item.lang, language));
         if (eligible && value > bestValue) {
           bestValue = value;
           bestIndex = i;
@@ -184,7 +195,7 @@ class Ranker {
       }
 
       // 池子不够多样时允许突破软上限，但优先选仍然满足约束的条目。
-      // 有图片配额时，先保证图片，再谈来源/领域重复。
+      // 有图片/语言配额时，先保证配额，再谈来源/领域重复。
       final chosenIndex = bestIndex >= 0
           ? bestIndex
           : (needImage && imageFallbackIndex >= 0
@@ -196,6 +207,7 @@ class Ranker {
         score: bestIndex >= 0 ? bestValue : fallbackValue,
         explore: explore,
       ));
+      if (_sameLanguage(chosen.lang, language)) preferredCount++;
       sourceCount[chosen.source] = (sourceCount[chosen.source] ?? 0) + 1;
       categoryCount[chosen.category] =
           (categoryCount[chosen.category] ?? 0) + 1;
@@ -206,6 +218,13 @@ class Ranker {
     return picked;
   }
 
+  static bool _sameLanguage(String a, String b) {
+    if (b.isEmpty) return false;
+    final left = a.trim().toLowerCase().split(RegExp(r'[-_]')).first;
+    final right = b.trim().toLowerCase().split(RegExp(r'[-_]')).first;
+    return left == right;
+  }
+
   /// 推荐位：正常融合排序，可指定前 N 条优先有图。
   static List<RankedCandidate> recommend(
     List<RankCandidate> pool, {
@@ -214,6 +233,8 @@ class Ranker {
     Set<String> excludeIds = const {},
     Set<String> excludeTitles = const {},
     int minImages = 0,
+    String preferredLang = '',
+    int minPreferred = 0,
   }) {
     return rank(
       pool,
@@ -222,6 +243,8 @@ class Ranker {
       excludeIds: excludeIds,
       excludeTitles: excludeTitles,
       minImages: minImages,
+      preferredLang: preferredLang,
+      minPreferred: minPreferred,
     );
   }
 
@@ -240,8 +263,12 @@ class Ranker {
     Set<String> excludeSources = const {},
     Set<String> excludeTopics = const {},
     int minImages = 0,
+    String preferredLang = '',
+    int minPreferred = 0,
   }) {
     if (pool.isEmpty || limit <= 0) return const [];
+    final language = preferredLang.trim().toLowerCase();
+    final languageQuota = language.isEmpty ? 0 : minPreferred.clamp(0, limit);
     final excludedTopics = excludeTopics.map((e) => e.toLowerCase()).toSet();
     final available = pool
         .where((item) =>
@@ -252,9 +279,11 @@ class Ranker {
     final sourceCount = <String, int>{};
     final categoryCount = <String, int>{};
     final topicCount = <String, int>{};
+    var preferredCount = 0;
 
     while (picked.length < limit && available.isNotEmpty) {
       final needImage = picked.length < minImages;
+      final needLanguage = languageQuota > 0 && preferredCount < languageQuota;
       var bestIndex = -1;
       var bestValue = double.negativeInfinity;
       var fallbackIndex = 0;
@@ -286,7 +315,8 @@ class Ranker {
         final eligible = sourceLoad < 2 &&
             categoryLoad < 2 &&
             topicLoad < 2 &&
-            (!needImage || item.hasImage);
+            (!needImage || item.hasImage) &&
+            (!needLanguage || _sameLanguage(item.lang, language));
         if (eligible && value > bestValue) {
           bestValue = value;
           bestIndex = i;
@@ -304,6 +334,7 @@ class Ranker {
         score: bestIndex >= 0 ? bestValue : fallbackValue,
         explore: true,
       ));
+      if (_sameLanguage(chosen.lang, language)) preferredCount++;
       sourceCount[chosen.source] = (sourceCount[chosen.source] ?? 0) + 1;
       categoryCount[chosen.category] =
           (categoryCount[chosen.category] ?? 0) + 1;

@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import 'language.dart';
 import 'source_health.dart';
+import 'source_selector.dart';
 
 /// 一个内容源。category 用于推送时的领域配额，lang 用于中英文混排。
 class SourceEntry {
@@ -218,54 +219,38 @@ class SourceStore {
     return result;
   }
 
-  /// 轮转取一批源。全量 150+ 个源，每轮抓 80 个左右，
+  /// 轮转取一批源。全量 150+ 个源，每轮抓 32 个左右，
   /// 既能在一次刷新里拿到数百条候选，又能控制请求量。
-  Future<List<SourceEntry>> takeBatch(int size) async {
+  ///
+  /// [preferredLang] 来自设备系统语言；系统语言源占每批约七成，
+  /// 其余名额保留给其他语言，避免探索位完全断粮。
+  Future<List<SourceEntry>> takeBatch(
+    int size, {
+    String? preferredLang,
+  }) async {
     final doc = await load();
     if (doc.sources.isEmpty) return const [];
     await SourceHealthStore.instance.load();
 
-    // 目录按分类排序后直接截取，会让第一批全是科技/开发。这里先按分类
-    // 交错排一遍，保证每轮 80 个源都能覆盖生活、美食、学术等小类。
-    final buckets = <String, List<SourceEntry>>{};
-    for (final source in doc.sources) {
-      buckets.putIfAbsent(source.category, () => []).add(source);
-    }
-    final categories = buckets.keys.toList()..sort();
-    final order = <SourceEntry>[];
-    var round = 0;
-    while (order.length < doc.sources.length) {
-      var added = false;
-      for (final category in categories) {
-        final bucket = buckets[category]!;
-        if (round < bucket.length) {
-          order.add(bucket[round]);
-          added = true;
-        }
-      }
-      if (!added) break;
-      round++;
-    }
-
-    // 连续失败的源先绕开；健康源不够时再退回全量，保证每轮仍有 80 个。
-    final healthy = order
+    // 连续失败的源先绕开；健康源不够时再退回全量，保证每轮仍有 32 个。
+    final healthy = doc.sources
         .where((e) => !SourceHealthStore.instance.isCooling(e.url))
         .toList();
-    final usable = healthy.length > min(size, order.length) ? healthy : order;
+    final usable = healthy.length >= size ? healthy : doc.sources;
 
-    final count = min(size, usable.length);
-    final start = doc.cursor % usable.length;
-    final batch = List<SourceEntry>.generate(
-      count,
-      (i) => usable[(start + i) % usable.length],
+    final plan = SourceSelector.take(
+      usable,
+      size: size,
+      cursor: doc.cursor,
+      preferredLang: preferredLang ?? SystemLanguage.preferred(),
     );
     await save(SourceDoc(
       sources: doc.sources,
       updatedAt: doc.updatedAt,
       discoveredAt: doc.discoveredAt,
-      cursor: (start + count) % usable.length,
+      cursor: plan.cursor,
     ));
-    return batch;
+    return plan.sources;
   }
 
   Future<void> save(SourceDoc doc) async {

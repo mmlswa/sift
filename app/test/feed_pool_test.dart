@@ -72,5 +72,23 @@ void main() {
       final selected = FeedPoolPlanner.forModel(ranked, limit: 10);
       expect(selected.where((e) => e.url.contains('same')).length, 1);
     });
+
+    test('reserves the model pool for the system language first', () {
+      final ranked = [
+        for (var i = 0; i < 40; i++)
+          c('en-$i', source: 'en-source-$i', category: 'cat-en-$i', lang: 'en'),
+        for (var i = 0; i < 40; i++)
+          c('zh-$i', source: 'zh-source-$i', category: 'cat-zh-$i', lang: 'zh'),
+      ];
+      final selected = FeedPoolPlanner.forModel(
+        ranked,
+        limit: 20,
+        preferredLang: 'zh',
+        minPreferred: 12,
+      );
+      expect(selected.where((e) => e.lang == 'zh').length,
+          greaterThanOrEqualTo(12));
+      expect(selected.where((e) => e.lang == 'en'), isNotEmpty);
+    });
   });
 }
