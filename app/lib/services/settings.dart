@@ -26,8 +26,12 @@ class AppSettings extends ChangeNotifier {
   int _startTab = 0;
   String _serverUrl = defaultServerUrl;
   bool _serverConfigured = false;
+  bool _showModelSummary = true;
 
   double get textScale => _textScale;
+
+  /// 首页卡片是否优先展示模型改写后的摘要。
+  bool get showModelSummary => _showModelSummary;
 
   /// 0 = 推荐，1 = 探索。
   int get startTab => _startTab;
@@ -50,6 +54,7 @@ class AppSettings extends ChangeNotifier {
       }
       final tab = (map['start_tab'] as num?)?.toInt();
       if (tab != null && tab >= 0 && tab <= 1) _startTab = tab;
+      _showModelSummary = map['show_model_summary'] != false;
       // 旧版本可能存过局域网地址，这里不再采用，统一走云端常量。
       _serverUrl = defaultServerUrl;
       _serverConfigured = map['server_configured'] == true;
@@ -78,6 +83,20 @@ class AppSettings extends ChangeNotifier {
     _startTab = value;
     notifyListeners();
     await _persist();
+  }
+
+  Future<void> setShowModelSummary(bool value) async {
+    if (_showModelSummary == value) return;
+    _showModelSummary = value;
+    notifyListeners();
+    await _persist();
+  }
+
+  /// 测试里不碰 path_provider，只改内存里的当前偏好。
+  @visibleForTesting
+  void debugSetShowModelSummary(bool value) {
+    _showModelSummary = value;
+    notifyListeners();
   }
 
   /// 保存服务地址。地址变化后内容缓存要重来，调用方负责清缓存。
@@ -112,6 +131,7 @@ class AppSettings extends ChangeNotifier {
           'start_tab': _startTab,
           'server_url': _serverUrl,
           'server_configured': _serverConfigured,
+          'show_model_summary': _showModelSummary,
         }),
         flush: true,
       );

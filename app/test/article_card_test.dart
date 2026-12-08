@@ -7,12 +7,16 @@ import 'package:sift/widgets/article_card.dart';
 DigestItem item({
   String title = '一条足够长的标题，用来检查窄屏和大字号下的换行',
   String summary = '这是一段摘要。它不应该被卡片截断到只剩一行，也不应该撑破整个版面。',
+  String rawSummary = '',
   String image = '',
+  int imageWidth = 0,
+  int imageHeight = 0,
 }) {
   return DigestItem(
     articleId: title.hashCode.toString(),
     personalizedTitle: title,
     summary: summary,
+    rawSummary: rawSummary,
     recommendationReason: '你最近常看这个方向',
     relevanceScore: 0.8,
     reliabilityLevel: 'medium',
@@ -20,6 +24,8 @@ DigestItem item({
     canonicalUrl: 'https://example.com/article',
     category: '科技',
     imageUrl: image,
+    imageWidth: imageWidth,
+    imageHeight: imageHeight,
     sourceName: '测试来源',
     publishedAt: DateTime.now(),
     keywords: const ['测试', '卡片'],
@@ -55,6 +61,7 @@ void main() {
 
   tearDown(() {
     AppSettings.instance.debugSetTextScale(1.0);
+    AppSettings.instance.debugSetShowModelSummary(true);
   });
 
   testWidgets('fits a long text card on a narrow screen at large type',
@@ -98,5 +105,29 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(ArticleCard), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('switches between model summary and source summary',
+      (tester) async {
+    final data = item(
+      title: '摘要切换测试',
+      summary: '模型总结：这是一段更短、更适合快速阅读的摘要。',
+      rawSummary: '源站摘要：这是一段来自 RSS 的原始描述。',
+    );
+    AppSettings.instance.debugSetShowModelSummary(true);
+    await pumpCard(
+      tester,
+      width: 360,
+      height: 800,
+      scale: 1.0,
+      data: data,
+    );
+    expect(find.text('模型总结：这是一段更短、更适合快速阅读的摘要。'), findsOneWidget);
+    expect(find.text('源站摘要：这是一段来自 RSS 的原始描述。'), findsNothing);
+
+    AppSettings.instance.debugSetShowModelSummary(false);
+    await tester.pump();
+    expect(find.text('模型总结：这是一段更短、更适合快速阅读的摘要。'), findsNothing);
+    expect(find.text('源站摘要：这是一段来自 RSS 的原始描述。'), findsOneWidget);
   });
 }

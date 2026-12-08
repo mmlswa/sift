@@ -5,8 +5,8 @@
 <p align="center">
   <a href="https://flutter.dev"><img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white&style=flat-square"></a>
   <a href="https://developer.android.com"><img alt="Android" src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white&style=flat-square"></a>
-  <a href="RELEASE-0.7.5.md"><img alt="Version" src="https://img.shields.io/badge/version-0.7.5-5F6F57?style=flat-square"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-49%20passed-5F6F57?style=flat-square">
+  <a href="RELEASE-0.7.6.md"><img alt="Version" src="https://img.shields.io/badge/version-0.7.6-5F6F57?style=flat-square"></a>
+  <img alt="Tests" src="https://img.shields.io/badge/tests-63%20passed-5F6F57?style=flat-square">
   <a href="https://github.com/mmlswa/sift"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-mmlswa%2Fsift-181717?logo=github&style=flat-square"></a>
 </p>
 
@@ -40,11 +40,13 @@ RSS 没死，只是大多数阅读器把“未读”变成了另一种工作。S
 
 ## 几个设计选择
 
-**一屏一条，短内容两条。** 卡片按屏幕高度排，图片完整显示，标题和摘要不抢行。无图且内容很短的卡片两条一屏，避免一页只有几行字；带图或长文仍然独占一屏。无图内容也有自己的版式，不会拿关键词水印硬填。
+**图片决定版式，约三成页面两卡。** 普通图按原始比例给高度，低清图缩成侧边小图，极端长图只展示上半部分；双条页把图放到侧面，正文优先。分页目标约 30%，但不把长文、异常长图或读不完的内容硬塞在一页。无图内容也有自己的版式，不会拿关键词水印硬填。
 
 **先本地，后模型。** 抓源、标题预排序和本地排序先跑完，信息流立刻铺开；模型精排在后台继续，完成后替换。正在读的时候只挂一个“有新内容”胶囊，点一下才换。
 
-**图片不裁。** 前景用 `BoxFit.contain` 保留完整画面，背后用同一张图模糊填充。竖图、横图、超宽信息图都能看全；加载失败就回到无图卡片。
+**图片不硬裁。** 正常图片用 `BoxFit.contain` 保留完整画面，背后用同一张图模糊填充；极端长图才在首页展示上半部分，阅读页仍可完整查看。加载失败就回到无图卡片。
+
+**首页摘要可切换。** 设置里可以优先显示模型改写的 2 句摘要，也可以关掉，回到源站摘要；模型不可用时自动回退。
 
 **推荐和探索分开。** 同源、同领域、同主题会降权；探索位故意留给画像外的内容。模型失败时回到本地候选池，不会白屏。
 
@@ -77,6 +79,8 @@ flowchart TD
 - **候选池先覆盖再排序**：每个领域、每个已抓取来源先留代表，再按分数补齐，避免小领域在模型前被淘汰。
 - **站内阅读**：正文抓取成功就直接读；失败保留摘要和原文入口。
 - **收藏 / 稍后再看**：左右滑或点卡片底部按钮，状态存在本机。
+- **首页摘要**：可切换模型总结 / 源站摘要；模型失败时保留本地内容。
+- **图片自适应**：按宽高比、清晰度和页面卡片数选择大图、侧图或长图局部。
 - **阅读画像**：收藏、稍后再看、读完和快速划过都会更新；行为权重平滑，21 天半衰期。
 - **模型可替换**：默认 DeepSeek，也可以填任意 OpenAI 兼容接口。
 - **缓存优先**：启动先读本地；5 分钟内不重复请求模型。
@@ -100,7 +104,7 @@ powershell -ExecutionPolicy Bypass -File tools/build_release.ps1
 
 不注入 Key 的构建会进入首次配置页。分发包把地址、模型名和 Key 通过 `--dart-define` 写进 APK；Key 也会存进系统安全存储，但不会进入仓库。
 
-49 项 Flutter 测试覆盖源目录、标题分析、去重、候选池覆盖、排序反馈、分页、图片提取、卡片布局和阅读页回退。
+63 项 Flutter 测试覆盖源目录、标题分析、去重、候选池覆盖、排序反馈、分页、图片尺寸/提取、卡片布局和阅读页回退。
 
 ## 边界
 
@@ -111,7 +115,7 @@ powershell -ExecutionPolicy Bypass -File tools/build_release.ps1
 
 ## 版本
 
-当前 `0.7.5`。这一版先修候选池和排序：送模型前保留领域/来源覆盖，画像置信度改为连续曲线，收藏/稍后再看/读完/快速划过按强弱平滑进入排序；界面只做阅读体验的克制调整。详细记录见 [RELEASE-0.7.5.md](RELEASE-0.7.5.md)。
+当前 `0.7.6`。这一版把配图从固定版式改成按图片比例、清晰度和单页卡片数自适应；分页目标提高到约 30% 双条页；首页新增“大模型总结 / 源站摘要”切换。详细记录见 [RELEASE-0.7.6.md](RELEASE-0.7.6.md)。
 
 ## 关于
 

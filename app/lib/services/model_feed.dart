@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../models/digest_item.dart';
 import '../models/feed_candidate.dart';
+import '../models/feed_image.dart';
 import '../models/model_config.dart';
 import 'dedupe.dart';
 import 'feed_pool.dart';
@@ -327,7 +328,7 @@ class ModelFeed {
         items.where((e) => e.candidate.image.isEmpty).toList(growable: false);
     if (missing.isEmpty) return items;
 
-    final covers = <String, String>{};
+    final covers = <String, FeedImage>{};
     var cursor = 0;
     Future<void> worker() async {
       while (true) {
@@ -335,8 +336,10 @@ class ModelFeed {
         if (index >= missing.length) return;
         final item = missing[index];
         final cover =
-            await ImageExtractor.instance.fetchCover(item.candidate.url);
-        if (cover.isNotEmpty) covers[item.candidate.url] = cover;
+            await ImageExtractor.instance.fetchCoverImage(item.candidate.url);
+        if (cover != null && cover.url.isNotEmpty) {
+          covers[item.candidate.url] = cover;
+        }
       }
     }
 
@@ -542,7 +545,7 @@ class ModelFeed {
       final decodedDesc = _decodeEntities(description);
       final rawCategory = _text(block, 'category');
       final itemCategory = _knownCategory(rawCategory) ?? source.category;
-      final image = ImageExtractor.fromFeedBlock(block, link);
+      final image = ImageExtractor.pickFromFeedBlock(block, link);
 
       // 来源表现来自抓取健康度：成功率和稳定产出比“是否官方源”更可靠。
       // 没有历史时用 0.55 的中性基线，不会把新源直接判死。
@@ -559,7 +562,9 @@ class ModelFeed {
         source: source.name,
         sourceUrl: source.url,
         category: itemCategory,
-        image: image,
+        image: image?.url ?? '',
+        imageWidth: image?.width ?? 0,
+        imageHeight: image?.height ?? 0,
         lang: source.lang,
         sourceQuality: quality,
         publishedAt: _parseDate(date),
@@ -806,13 +811,13 @@ $known
 ${lines.join('\n')}
 
 请只从候选项里挑选，不要编造。输出 JSON：
-{"recommend":[{"i":0,"title":"中文标题","summary":"一句中文摘要","reason":"一句推荐理由","keywords":["词1","词2"],"weight":0.9}],
+{"recommend":[{"i":0,"title":"中文标题","summary":"2 句、60-110 字中文摘要","reason":"一句推荐理由","keywords":["词1","词2"],"weight":0.9}],
  "explore":[{"i":5,"title":"...","summary":"...","reason":"...","keywords":["..."],"weight":0.6}]}
 recommend 8 条候选池：优先贴合上面的关注方向，同时保留信息密度；explore 6 条候选池：主动跳出画像，优先选不同领域、新鲜、可能让人眼前一亮的内容。
 这是候选池，客户端会再按来源、领域和关键词多样性选出最终的 8 + 6 条，所以宁可多给几条不同方向的，不要凑重复。
 同一条内容不要重复出现；recommend 里同一领域不超过 4 条，explore 尽量来自 4 个以上不同领域。
 中英文都要保留，中文不少于 4 条；不要把英文标题直接丢给中文读者，标题和摘要要改写成人话。
-标题和摘要要像人写的，不堆形容词，不写"重磅""炸裂"。摘要只写候选里已有的事实，不补充数字。
+标题和摘要要像人写的，不堆形容词，不写"重磅""炸裂"。摘要先给结论或信息点，再用第二句补背景；只写候选里已有的事实，不补充数字。
 同等质量下优先选择带 [图] 的候选，尽量让一半以上条目有配图；没有合适图片时不要硬凑。''';
 
     final base = _normalizeBase(config.baseUrl);
@@ -1058,6 +1063,9 @@ recommend 8 条候选池：优先贴合上面的关注方向，同时保留信�
         canonicalUrl: c.url,
         category: c.category,
         imageUrl: c.image,
+        imageWidth: c.imageWidth,
+        imageHeight: c.imageHeight,
+        rawSummary: c.summary,
         sourceName: c.source,
         keywords: item.keywords,
         layout: c.image.isEmpty ? 'compact' : 'full',

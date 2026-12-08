@@ -16,6 +16,18 @@ void main() {
       );
     });
 
+    test('keeps declared image dimensions for layout', () {
+      const block = '''
+        <media:content url="https://cdn.example.com/cover.jpg" width="320" height="180" type="image/jpeg" />
+      ''';
+      final image =
+          ImageExtractor.pickFromFeedBlock(block, 'https://example.com/post/1');
+      expect(image?.url, 'https://cdn.example.com/cover.jpg');
+      expect(image?.width, 320);
+      expect(image?.height, 180);
+      expect(image?.isLowRes, isTrue);
+    });
+
     test('resolves relative and protocol-relative image URLs', () {
       const block = '<img src="/img/hero.webp" width="960" height="540">';
       expect(
@@ -76,6 +88,22 @@ void main() {
         ImageExtractor.fromHtml(html, 'https://example.com/post/1'),
         'https://cdn.example.com/og.jpg',
       );
+    });
+
+    test('reads Open Graph image dimensions for proportional layout', () {
+      const html = '''
+        <html><head>
+        <meta property="og:image" content="https://cdn.example.com/og.jpg" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        </head></html>
+      ''';
+      final image =
+          ImageExtractor.pickFromHtml(html, 'https://example.com/post/1');
+      expect(image?.url, 'https://cdn.example.com/og.jpg');
+      expect(image?.width, 1200);
+      expect(image?.height, 630);
+      expect(image?.aspect, closeTo(1.904, 0.001));
     });
 
     test('ignores an Open Graph logo and falls back to an article photo', () {

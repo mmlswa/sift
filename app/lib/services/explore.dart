@@ -44,14 +44,20 @@ FeedBatch exploreOf(FeedBatch batch) {
       items: rotated, pages: paginate(rotated), cached: batch.cached);
 }
 
-/// 分屏：整屏卡一条一屏；短的无图卡两条一屏，避免一页只有几行字。
+/// 分屏：整屏卡一条一屏；约 30% 的页面放两条，减少短内容页的空白。
 ///
-/// “内容不足铺满一页”不应靠拉大字号解决。这里只对无图、标题和摘要
-/// 视觉长度都比较短的条目合页；长文、带图和信息图仍然独占一屏，
-/// 保证可读性。英文按半角宽度折算，避免同样字数下英文被误判成长文。
+/// 不强行把不相关或读不完的内容塞在一起：
+/// - 两条都带图时只在标题/摘要都短的情况下合页；
+/// - 长文、极端长图或低清小图不参与合页；
+/// - 先按视觉长度做预算，英文按半角宽度折算；
+/// - 目标双条页比例约 30%，不是每页都两卡。
+const double kTwoCardPageRatio = 0.30;
+
 List<List<String>> paginate(List<DigestItem> items) {
   final pages = <List<String>>[];
-  final pending = <String>[];
+  if (items.isEmpty) return pages;
+
+  var pairsLeft = _targetPairs(items.length);
 
   double visualLength(String text) {
     var units = 0.0;
@@ -61,28 +67,70 @@ List<List<String>> paginate(List<DigestItem> items) {
     return units;
   }
 
-  bool isShort(DigestItem item) {
-    if (item.imageUrl.isNotEmpty) return false;
+  double itemLength(DigestItem item) {
     final title =
         item.personalizedTitle.isEmpty ? item.title : item.personalizedTitle;
-    return visualLength(title) + visualLength(item.summary) <= 200;
+    return visualLength(title) + visualLength(item.summary);
   }
 
-  void flush() {
-    if (pending.isEmpty) return;
-    pages.add(List<String>.from(pending));
-    pending.clear();
+  bool isTextShort(DigestItem item) {
+    final title =
+        item.personalizedTitle.isEmpty ? item.title : item.personalizedTitle;
+    return item.imageUrl.isEmpty &&
+        visualLength(title) <= 48 &&
+        itemLength(item) <= 240;
   }
 
-  for (final item in items) {
-    if (!isShort(item)) {
-      flush();
-      pages.add([item.articleId]);
-      continue;
+  bool isCompactFit(DigestItem item) {
+    if (item.isTinyImage || item.isLongImage) return false;
+    if (item.imageUrl.isEmpty) {
+      final title =
+          item.personalizedTitle.isEmpty ? item.title : item.personalizedTitle;
+      return visualLength(title) <= 60 && itemLength(item) <= 260;
     }
-    pending.add(item.articleId);
-    if (pending.length == 2) flush();
+    // 宽高比未知的图保守地按可用图处理；极端宽图在双卡侧图里读不清。
+    final aspect = item.imageAspect;
+    return aspect == null || (aspect >= 0.45 && aspect <= 2.8);
   }
-  flush();
+
+  bool canPair(DigestItem a, DigestItem b) {
+    if (!isCompactFit(a) || !isCompactFit(b)) return false;
+    final aHasImage = a.imageUrl.isNotEmpty;
+    final bHasImage = b.imageUrl.isNotEmpty;
+    if (aHasImage && bHasImage) {
+      // 两张图也可以合页，但必须都是短标题/短摘要，闭眼堆两张长卡会读不完。
+      return itemLength(a) + itemLength(b) <= 340;
+    }
+    final aShort = isTextShort(a);
+    final bShort = isTextShort(b);
+    if (aShort && bShort) {
+      return itemLength(a) + itemLength(b) <= 440;
+    }
+    // 一条短文 + 一条带图时，总文字量也要留得住；否则两张卡都会挤。
+    return (aShort || bShort) && itemLength(a) + itemLength(b) <= 380;
+  }
+
+  var i = 0;
+  while (i < items.length) {
+    if (i + 1 < items.length &&
+        pairsLeft > 0 &&
+        canPair(items[i], items[i + 1])) {
+      pages.add([items[i].articleId, items[i + 1].articleId]);
+      pairsLeft--;
+      i += 2;
+    } else {
+      pages.add([items[i].articleId]);
+      i++;
+    }
+  }
   return pages;
+}
+
+/// 解 pairs / (n - pairs) = 0.30，四舍五入后作为双条页预算。
+/// 3 条内容也给一次合页机会；2 条以下不强行凑两卡。
+int _targetPairs(int itemCount) {
+  if (itemCount < 3) return 0;
+  final pairs =
+      (itemCount * kTwoCardPageRatio / (1 + kTwoCardPageRatio)).round();
+  return pairs.clamp(1, itemCount ~/ 2);
 }

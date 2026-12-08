@@ -293,6 +293,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     onEdit: _editModel,
                   ),
                   const SizedBox(height: 32),
+                  const _Label('首页展示'),
+                  const SizedBox(height: 12),
+                  AnimatedBuilder(
+                    animation: settings,
+                    builder: (context, _) => Container(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: kHairline),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '大模型总结',
+                                  style: siftText(
+                                      size: 13, color: kInk, height: 1.3),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  settings.showModelSummary
+                                      ? '首页优先展示模型改写摘要，阅读更快'
+                                      : '首页显示源站摘要，保留原始表述',
+                                  style: siftText(
+                                      size: 11.5,
+                                      color: kTertiary,
+                                      height: 1.45),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Switch(
+                            value: settings.showModelSummary,
+                            onChanged: settings.setShowModelSummary,
+                            activeThumbColor: Colors.white,
+                            activeTrackColor: kInk,
+                            inactiveThumbColor: Colors.white,
+                            inactiveTrackColor: kHairline,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 32),
                   const _Label('字号'),
                   const SizedBox(height: 14),
                   AnimatedBuilder(
@@ -439,8 +487,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 18),
                   const _Label('关于'),
                   const SizedBox(height: 12),
-                  const _AboutLine('版本', '0.7.5'),
-                  const _AboutLine('内容', '152 个随包源 · 候选池覆盖 · 本地排序与配图'),
+                  const _AboutLine('版本', '0.7.6'),
+                  const _AboutLine('内容', '152 个随包源 · 候选池覆盖 · 图片自适应排版'),
                   const _AboutLine('推荐', '先本地去重与覆盖，再交给模型挑选，最后本地定 8 + 6'),
                   _AboutLine('词库', '$_libraryCount 个本地关键词 · 不上传'),
                   const _AboutLine('模型', '仅接在线 API，不使用本地模型'),

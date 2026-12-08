@@ -643,7 +643,7 @@ class _Header extends StatelessWidget {
           Text(
             'Sift',
             style: siftText(
-                size: 19, weight: FontWeight.w700, spacing: -0.6, height: 1.2),
+                size: 22, weight: FontWeight.w800, spacing: -0.8, height: 1.15),
           ),
           const SizedBox(width: 24),
           _TabLabel(text: '推荐', active: tab == 0, onTap: () => onTab(0)),
@@ -700,7 +700,7 @@ class _TabLabel extends StatelessWidget {
         child: Text(
           text,
           style: siftText(
-            size: 17,
+            size: 16.5,
             weight: active ? FontWeight.w700 : FontWeight.w400,
             spacing: -0.2,
             color: active ? kInk : kTertiary,

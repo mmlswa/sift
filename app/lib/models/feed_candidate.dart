@@ -1,4 +1,5 @@
 import '../services/title_analyzer.dart';
+import 'feed_image.dart';
 
 /// 抓取阶段的候选。这里只保留本地筛选需要的字段，
 /// 模型输出会再包一层 [CuratedItem]。
@@ -9,6 +10,8 @@ class Candidate {
     required this.url,
     required this.source,
     required this.image,
+    this.imageWidth = 0,
+    this.imageHeight = 0,
     this.sourceUrl = '',
     this.category = '综合',
     this.lang = 'zh',
@@ -26,19 +29,29 @@ class Candidate {
   final String sourceUrl;
 
   final String image;
+  final int imageWidth;
+  final int imageHeight;
   final String category;
   final String lang;
   final double sourceQuality;
   final DateTime? publishedAt;
   final TitleSignal? signal;
 
-  Candidate copyWith({TitleSignal? signal, String? image}) => Candidate(
+  Candidate copyWith({
+    TitleSignal? signal,
+    String? image,
+    int? imageWidth,
+    int? imageHeight,
+  }) =>
+      Candidate(
         title: title,
         summary: summary,
         url: url,
         source: source,
         sourceUrl: sourceUrl,
         image: image ?? this.image,
+        imageWidth: imageWidth ?? (image == null ? this.imageWidth : 0),
+        imageHeight: imageHeight ?? (image == null ? this.imageHeight : 0),
         category: category,
         lang: lang,
         sourceQuality: sourceQuality,
@@ -67,8 +80,12 @@ class CuratedItem {
   final double weight;
   final bool suggestedExplore;
 
-  CuratedItem withImage(String image) => CuratedItem(
-        candidate: candidate.copyWith(image: image),
+  CuratedItem withImage(FeedImage image) => CuratedItem(
+        candidate: candidate.copyWith(
+          image: image.url,
+          imageWidth: image.width,
+          imageHeight: image.height,
+        ),
         title: title,
         summary: summary,
         reason: reason,

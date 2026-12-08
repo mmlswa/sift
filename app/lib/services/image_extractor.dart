@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
+import '../models/feed_image.dart';
+
 /// 图片提取器。
 ///
 /// RSS/Atom 里的图片字段非常不统一：media:content、media:thumbnail、
@@ -17,15 +19,20 @@ class ImageExtractor {
   static const _userAgent = 'Sift/0.7.2 (image extractor)';
   static const _maxPageBytes = 300000;
 
-  final _coverCache = <String, String>{};
+  final _coverCache = <String, FeedImage>{};
 
   /// 抓原文页的封面图；失败、超时或没有合适图片时返回空字符串。
-  Future<String> fetchCover(String articleUrl) async {
+  Future<String> fetchCover(String articleUrl) async =>
+      (await fetchCoverImage(articleUrl))?.url ?? '';
+
+  /// 抓原文页封面并保留尺寸。尺寸来自 og:image:width / height；
+  /// 没有声明时 width/height 为 0，卡片会按未知尺寸处理。
+  Future<FeedImage?> fetchCoverImage(String articleUrl) async {
     final cacheKey = articleUrl.trim();
     final cached = _coverCache[cacheKey];
     if (cached != null) return cached;
     final uri = Uri.tryParse(cacheKey);
-    if (uri == null || !uri.hasScheme) return '';
+    if (uri == null || !uri.hasScheme) return null;
     final client = http.Client();
     try {
       final request = http.Request('GET', uri)
@@ -36,7 +43,7 @@ class ImageExtractor {
         });
       final response =
           await client.send(request).timeout(const Duration(seconds: 5));
-      if (response.statusCode < 200 || response.statusCode >= 300) return '';
+      if (response.statusCode < 200 || response.statusCode >= 300) return null;
 
       final bytes = <int>[];
       await for (final chunk
@@ -47,18 +54,22 @@ class ImageExtractor {
         if (bytes.length >= _maxPageBytes) break;
       }
       final html = utf8.decode(bytes, allowMalformed: true);
-      final cover = fromHtml(html, cacheKey);
-      if (cover.isNotEmpty) _coverCache[cacheKey] = cover;
+      final cover = pickFromHtml(html, cacheKey);
+      if (cover != null) _coverCache[cacheKey] = cover;
       return cover;
     } catch (_) {
-      return '';
+      return null;
     } finally {
       client.close();
     }
   }
 
   /// 从 RSS/Atom 的单个 item/entry 块里找图。
-  static String fromFeedBlock(String block, String articleUrl) {
+  static String fromFeedBlock(String block, String articleUrl) =>
+      pickFromFeedBlock(block, articleUrl)?.url ?? '';
+
+  /// 和 [fromFeedBlock] 一样，但把图片声明的宽高一起带出来。
+  static FeedImage? pickFromFeedBlock(String block, String articleUrl) {
     final candidates = <_ImageCandidate>[];
 
     for (final match in RegExp(
@@ -196,13 +207,20 @@ class ImageExtractor {
       }
     }
 
-    return _best(candidates);
+    return _best(candidates)?.toFeedImage();
   }
 
   /// 从原文 HTML 里找封面图，Open Graph 优先，其次是正文大图。
-  static String fromHtml(String html, String baseUrl) {
+  static String fromHtml(String html, String baseUrl) =>
+      pickFromHtml(html, baseUrl)?.url ?? '';
+
+  /// 和 [fromHtml] 一样，但保留 Open Graph 声明的图片尺寸。
+  static FeedImage? pickFromHtml(String html, String baseUrl) {
     final text = _decodeEntities(html);
     final candidates = <_ImageCandidate>[];
+    var ogImage = '';
+    var ogWidth = 0;
+    var ogHeight = 0;
 
     for (final match in RegExp(
       r'<meta\b[^>]*>',
@@ -212,6 +230,14 @@ class ImageExtractor {
       final key =
           (attrs['property'] ?? attrs['name'] ?? attrs['itemprop'] ?? '')
               .toLowerCase();
+      if (key == 'og:image:width' || key == 'twitter:image:width') {
+        ogWidth = _int(attrs['content'] ?? attrs['value']) ?? ogWidth;
+        continue;
+      }
+      if (key == 'og:image:height' || key == 'twitter:image:height') {
+        ogHeight = _int(attrs['content'] ?? attrs['value']) ?? ogHeight;
+        continue;
+      }
       if (key != 'og:image' &&
           key != 'og:image:url' &&
           key != 'og:image:secure_url' &&
@@ -220,15 +246,30 @@ class ImageExtractor {
           key != 'image') {
         continue;
       }
+      final content = attrs['content'] ?? '';
+      if (key.startsWith('og:') && ogImage.isEmpty) ogImage = content;
       final priority =
           key.startsWith('og:') || key.startsWith('twitter:') ? 6 : 3;
       _add(
         candidates,
-        attrs['content'] ?? '',
+        content,
         baseUrl,
         width: _int(attrs['width']),
         height: _int(attrs['height']),
         priority: priority,
+      );
+    }
+
+    // og:image 和 og:image:width / height 常被拆成多个 meta 标签。
+    // 补一条带尺寸的候选，让卡片能按真实比例排版。
+    if (ogImage.isNotEmpty && (ogWidth > 0 || ogHeight > 0)) {
+      _add(
+        candidates,
+        ogImage,
+        baseUrl,
+        width: ogWidth > 0 ? ogWidth : null,
+        height: ogHeight > 0 ? ogHeight : null,
+        priority: 7,
       );
     }
 
@@ -310,7 +351,7 @@ class ImageExtractor {
       }
     }
 
-    return _best(candidates);
+    return _best(candidates)?.toFeedImage();
   }
 
   /// 解析相对地址、协议相对地址和 HTML 实体。
@@ -363,8 +404,8 @@ class ImageExtractor {
     ));
   }
 
-  static String _best(List<_ImageCandidate> candidates) {
-    if (candidates.isEmpty) return '';
+  static _ImageCandidate? _best(List<_ImageCandidate> candidates) {
+    if (candidates.isEmpty) return null;
     final valid = candidates.where((e) {
       final lower = e.url.toLowerCase();
       if (lower.contains('spacer') ||
@@ -376,9 +417,9 @@ class ImageExtractor {
       if (_isDecorative(e.url)) return false;
       return true;
     }).toList();
-    if (valid.isEmpty) return '';
+    if (valid.isEmpty) return null;
     valid.sort((a, b) => b.score.compareTo(a.score));
-    return valid.first.url;
+    return valid.first;
   }
 
   static bool _isDecorative(String url) {
@@ -488,6 +529,8 @@ class _ImageCandidate {
   final int height;
   final int priority;
   final String type;
+
+  FeedImage toFeedImage() => FeedImage(url: url, width: width, height: height);
 
   double get score {
     final area =

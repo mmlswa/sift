@@ -7,6 +7,8 @@ DigestItem item(
   String title = '短标题',
   String summary = '短摘要，足够说明这条在讲什么。',
   String image = '',
+  int imageWidth = 0,
+  int imageHeight = 0,
 }) {
   return DigestItem(
     articleId: id,
@@ -18,6 +20,8 @@ DigestItem item(
     title: title,
     canonicalUrl: 'https://example.com/$id',
     imageUrl: image,
+    imageWidth: imageWidth,
+    imageHeight: imageHeight,
     sourceName: '测试源',
     publishedAt: DateTime.now(),
   );
@@ -68,6 +72,48 @@ void main() {
         ['en', 'en2'],
         ['zh'],
       ]);
+    });
+
+    test('aims for roughly 30 percent two-card pages', () {
+      final items = [
+        for (var i = 0; i < 12; i++)
+          item('short-$i', title: '短标题 $i', summary: '短摘要 $i，够说明。'),
+      ];
+      final pages = paginate(items);
+      final pairs = pages.where((page) => page.length == 2).length;
+      expect(pairs, greaterThanOrEqualTo(2));
+      expect(pairs / pages.length, inInclusiveRange(0.25, 0.40));
+    });
+
+    test('pairs two image cards only when both stay compact', () {
+      final pages = paginate([
+        item('img-a',
+            image: 'https://example.com/a.jpg',
+            imageWidth: 1200,
+            imageHeight: 800),
+        item('img-b',
+            image: 'https://example.com/b.jpg',
+            imageWidth: 1200,
+            imageHeight: 800),
+        item('text-a'),
+        item('text-b'),
+        item('text-c'),
+        item('text-d'),
+      ]);
+      expect(pages.first, ['img-a', 'img-b']);
+    });
+
+    test('does not pair a long image with a short card', () {
+      final pages = paginate([
+        item('long-image',
+            image: 'https://example.com/long.jpg',
+            imageWidth: 800,
+            imageHeight: 2400),
+        item('short-a'),
+        item('short-b'),
+        item('short-c'),
+      ]);
+      expect(pages.first, ['long-image']);
     });
   });
 }

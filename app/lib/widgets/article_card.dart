@@ -1,19 +1,22 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../models/digest_item.dart';
+import '../services/article_layout.dart';
+import '../services/settings.dart';
 import '../theme.dart';
 
 /// 一条内容卡片。
 ///
 /// 版式借了杂志内页的骨架：顶部一条很细的来源/时间，正文先标题后摘要，
-/// 推荐理由单独一行，底部才是关键词和操作。无图内容不再放巨型关键词
-/// 水印，也不重复关键词，而是把正文整块居中，留白只做呼吸，不抢内容。
+/// 推荐理由单独一行，底部才是关键词和操作。
 ///
-/// 图片按原始横纵比适配：全屏卡用 `contain` 完整显示，背后铺同一张图的
-/// 模糊放大版填满剩余区域；缩略图也尽量不裁掉信息图。
+/// 图片不是固定一个宽高比塞进去：正常图按原始比例给高度，低清图缩小成
+/// 侧边缩略图，极端长图在首页只展示上半部分；双条页则统一用侧图，
+/// 把正文留出来。阅读页仍会完整显示图片。
 class ArticleCard extends StatefulWidget {
   const ArticleCard({
     super.key,
@@ -48,6 +51,10 @@ class ArticleCard extends StatefulWidget {
 
 class _ArticleCardState extends State<ArticleCard> {
   bool _imageFailed = false;
+  int _actualImageWidth = 0;
+  int _actualImageHeight = 0;
+  ImageStream? _imageStream;
+  ImageStreamListener? _imageListener;
 
   DigestItem get item => widget.item;
   bool get compact => widget.compact;
@@ -59,12 +66,74 @@ class _ArticleCardState extends State<ArticleCard> {
   VoidCallback? get onSave => widget.onSave;
   VoidCallback? get onLater => widget.onLater;
 
+  int get _imageWidth =>
+      _actualImageWidth > 0 ? _actualImageWidth : item.imageWidth;
+
+  int get _imageHeight =>
+      _actualImageHeight > 0 ? _actualImageHeight : item.imageHeight;
+
+  @override
+  void initState() {
+    super.initState();
+    AppSettings.instance.addListener(_onSettingsChanged);
+    _watchImageSize();
+  }
+
+  void _onSettingsChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void didUpdateWidget(covariant ArticleCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.item.imageUrl != widget.item.imageUrl) {
       _imageFailed = false;
+      _actualImageWidth = 0;
+      _actualImageHeight = 0;
+      _watchImageSize();
     }
+  }
+
+  @override
+  void dispose() {
+    AppSettings.instance.removeListener(_onSettingsChanged);
+    final stream = _imageStream;
+    final listener = _imageListener;
+    if (stream != null && listener != null) {
+      stream.removeListener(listener);
+    }
+    super.dispose();
+  }
+
+  /// RSS 没写图片尺寸时，用真实解码后的宽高补一次；低清图会在首帧后
+  /// 自动缩成侧图，极端长图会自动改成只展示上半部分。
+  void _watchImageSize() {
+    final oldStream = _imageStream;
+    final oldListener = _imageListener;
+    if (oldStream != null && oldListener != null) {
+      oldStream.removeListener(oldListener);
+    }
+    _imageStream = null;
+    _imageListener = null;
+    final url = item.imageUrl;
+    if (url.isEmpty) return;
+    final provider = url.startsWith('assets/')
+        ? AssetImage(url) as ImageProvider
+        : CachedNetworkImageProvider(url) as ImageProvider;
+    final stream = provider.resolve(ImageConfiguration.empty);
+    final listener = ImageStreamListener((info, _) {
+      if (!mounted) return;
+      final width = info.image.width;
+      final height = info.image.height;
+      if (width == _actualImageWidth && height == _actualImageHeight) return;
+      setState(() {
+        _actualImageWidth = width;
+        _actualImageHeight = height;
+      });
+    }, onError: (_, __) {});
+    _imageStream = stream;
+    _imageListener = listener;
+    stream.addListener(listener);
   }
 
   void _markImageFailed() {
@@ -81,11 +150,21 @@ class _ArticleCardState extends State<ArticleCard> {
         final useCompact = compact ||
             constraints.maxHeight < 620 ||
             (siftScale > 1.12 && constraints.maxHeight < 720);
+        final mode = _imageFailed
+            ? ArticleImageMode.none
+            : ArticleImageLayout.modeFor(
+                item,
+                compact: useCompact,
+                width: _imageWidth,
+                height: _imageHeight,
+              );
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: SizedBox.expand(
-            child: useCompact ? _buildCompact() : _buildFull(),
+            child: useCompact
+                ? _buildSide(compact: true, mode: mode)
+                : _buildFull(constraints, mode),
           ),
         );
       },
@@ -98,6 +177,16 @@ class _ArticleCardState extends State<ArticleCard> {
   String get _category {
     final value = item.category.trim();
     return value.isEmpty ? '综合' : value;
+  }
+
+  /// 首页优先展示模型改写后的摘要；关闭设置或模型没有产出时回退源站摘要。
+  String get _displaySummary {
+    final modelSummary = item.summary.trim();
+    final rawSummary = item.rawSummary.trim();
+    if (AppSettings.instance.showModelSummary) {
+      return modelSummary.isNotEmpty ? modelSummary : rawSummary;
+    }
+    return rawSummary.isNotEmpty ? rawSummary : modelSummary;
   }
 
   String get _timeLabel {
@@ -257,61 +346,32 @@ class _ArticleCardState extends State<ArticleCard> {
     );
   }
 
-  Widget _buildFull() {
-    final hasImage = item.imageUrl.isNotEmpty && !_imageFailed;
-    final title = Text(
+  Widget _title({required double size, required int maxLines}) {
+    return Text(
       item.personalizedTitle.isEmpty ? item.title : item.personalizedTitle,
-      maxLines: 3,
+      maxLines: maxLines,
       overflow: TextOverflow.ellipsis,
       style: siftText(
-        size: 30,
+        size: size,
         damp: 0.5,
         height: 1.2,
-        spacing: -0.8,
+        spacing: -0.6,
         weight: FontWeight.w700,
         color: kInk,
       ),
     );
-    final rule = Container(width: 26, height: 2, color: kInk);
+  }
 
-    if (hasImage) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _metaRow(),
-            const SizedBox(height: 8),
-            Container(height: 1, color: kHairline),
-            const SizedBox(height: 12),
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: _Cover(
-                  url: item.imageUrl,
-                  width: double.infinity,
-                  onError: _markImageFailed,
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            title,
-            const SizedBox(height: 8),
-            rule,
-            const SizedBox(height: 10),
-            Text(
-              item.summary,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: siftText(size: 15.5, height: 1.7, color: kSecondary),
-            ),
-            _reasonLine(),
-            _footer(),
-          ],
-        ),
-      );
+  Widget _buildFull(BoxConstraints constraints, ArticleImageMode mode) {
+    if (mode == ArticleImageMode.none) return _buildTextFull();
+    if (mode == ArticleImageMode.side) {
+      return _buildSide(compact: false, mode: mode);
     }
+    return _buildTopFull(constraints, mode);
+  }
 
+  /// 无图整屏：标题、摘要和推荐理由从顶部排，避免短内容在页面中间悬空。
+  Widget _buildTextFull() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
       child: Column(
@@ -331,12 +391,12 @@ class _ArticleCardState extends State<ArticleCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const SizedBox(height: 18),
-                      title,
+                      _title(size: 30, maxLines: 3),
                       const SizedBox(height: 10),
-                      rule,
+                      Container(width: 26, height: 2, color: kInk),
                       const SizedBox(height: 12),
                       Text(
-                        item.summary,
+                        _displaySummary,
                         maxLines: 7,
                         overflow: TextOverflow.ellipsis,
                         style: siftText(
@@ -358,39 +418,126 @@ class _ArticleCardState extends State<ArticleCard> {
     );
   }
 
-  Widget _buildCompact() {
-    final hasImage = item.imageUrl.isNotEmpty && !_imageFailed;
+  /// 正常横图/方图：按图片比例算高度，而不是把剩余空间全给图片。
+  Widget _buildTopFull(BoxConstraints constraints, ArticleImageMode mode) {
+    final imageHeight = _heroHeight(constraints, mode);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _metaRow(),
+          const SizedBox(height: 8),
+          Container(height: 1, color: kHairline),
+          const SizedBox(height: 12),
+          SizedBox(
+            key: ValueKey('article-image-${mode.name}'),
+            height: imageHeight,
+            width: double.infinity,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: _Cover(
+                url: item.imageUrl,
+                width: double.infinity,
+                crop: mode == ArticleImageMode.long,
+                onError: _markImageFailed,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Expanded(
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _title(
+                    size: mode == ArticleImageMode.long ? 27 : 30,
+                    maxLines: 3,
+                  ),
+                  const SizedBox(height: 8),
+                  Container(width: 26, height: 2, color: kInk),
+                  const SizedBox(height: 10),
+                  Text(
+                    _displaySummary,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: siftText(
+                      size: 15.5,
+                      height: 1.7,
+                      color: kSecondary,
+                    ),
+                  ),
+                  _reasonLine(),
+                ],
+              ),
+            ),
+          ),
+          _footer(),
+        ],
+      ),
+    );
+  }
+
+  double _heroHeight(BoxConstraints constraints, ArticleImageMode mode) {
+    final contentWidth = math.max(0.0, constraints.maxWidth - 48);
+    final cardCap =
+        constraints.maxHeight * (mode == ArticleImageMode.long ? 0.40 : 0.46);
+    final textReserve = math.max(0.0, constraints.maxHeight - 300);
+    final cap = math.min(cardCap, textReserve).clamp(120.0, 440.0).toDouble();
+    if (mode == ArticleImageMode.long) {
+      return math.min(cap, math.max(120.0, constraints.maxHeight * 0.34));
+    }
+    final aspect = item.imageAspect;
+    if (aspect == null || aspect <= 0) return math.min(210.0, cap);
+    final natural = contentWidth / aspect;
+    final floor = math.min(96.0, cap);
+    return natural.clamp(floor, cap).toDouble();
+  }
+
+  /// 侧图版：低清图、双条页和矮屏共用，图片只占一小块，正文优先。
+  Widget _buildSide({
+    required bool compact,
+    required ArticleImageMode mode,
+  }) {
+    final hasImage = mode != ArticleImageMode.none;
+    // 双条页的半屏卡有更多垂直空间，正常字号下可以把标题和摘要放大，
+    // 避免一页只有两三条短句、下面留出一大片白。大字号仍用紧凑值。
+    final roomy = compact && siftScale <= 1.12;
+    final titleSize = compact ? (roomy ? 24.0 : 20.0) : 26.0;
+    final titleLines = compact ? (roomy ? 3 : 2) : 3;
+    final summarySize = compact ? (roomy ? 15.5 : 14.0) : 15.0;
+    final summaryLines = compact ? (roomy ? 4 : 3) : 5;
+    final thumb = ArticleImageLayout.thumbSize(
+      item,
+      compact: compact,
+      width: _imageWidth,
+      height: _imageHeight,
+    );
     final body = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _title(size: titleSize, maxLines: titleLines),
+        const SizedBox(height: 6),
         Text(
-          item.personalizedTitle.isEmpty ? item.title : item.personalizedTitle,
-          maxLines: 2,
+          _displaySummary,
+          maxLines: summaryLines,
           overflow: TextOverflow.ellipsis,
           style: siftText(
-            size: 20,
-            damp: 0.5,
-            height: 1.28,
-            spacing: -0.3,
-            weight: FontWeight.w700,
-            color: kInk,
+            size: summarySize,
+            height: 1.6,
+            color: kSecondary,
           ),
         ),
         const SizedBox(height: 6),
-        Expanded(
-          child: Text(
-            item.summary,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: siftText(size: 14, height: 1.6, color: kSecondary),
-          ),
-        ),
         _footer(),
       ],
     );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+      padding: EdgeInsets.fromLTRB(24, compact ? 8 : 14, 24, compact ? 8 : 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -400,13 +547,15 @@ class _ArticleCardState extends State<ArticleCard> {
           const SizedBox(height: 7),
           Expanded(
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(child: body),
                 if (hasImage) ...[
                   const SizedBox(width: 12),
                   SizedBox(
-                    width: 84,
+                    key: const ValueKey('article-image-side'),
+                    width: thumb.width,
+                    height: thumb.height,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(12),
                       child: _Cover(
@@ -468,20 +617,21 @@ class _StateMark extends StatelessWidget {
 
 /// 配图：本地演示用 asset，线上内容用缓存网络图。
 ///
-/// 全屏卡不裁切任何图片：前景用 `BoxFit.contain` 完整显示，
-/// 背后铺同一张图的模糊放大版填满剩余区域。这样竖图、横图、信息图
-/// 都能读到完整画面，也不会在两侧或上下留下生硬的白块。
+/// 普通图用 `contain` 完整显示，背后铺同一张图的模糊放大版；
+/// 只有极端长图（crop=true）才只展示上半部分，给首页留出阅读空间。
 class _Cover extends StatelessWidget {
   const _Cover({
     required this.url,
     this.width,
     this.compact = false,
+    this.crop = false,
     this.onError,
   });
 
   final String url;
   final double? width;
   final bool compact;
+  final bool crop;
   final VoidCallback? onError;
 
   ImageProvider get _provider => url.startsWith('assets/')
@@ -499,10 +649,18 @@ class _Cover extends StatelessWidget {
     WidgetsBinding.instance.addPostFrameCallback((_) => callback());
   }
 
-  Widget _image(ImageProvider provider, BoxFit fit) => Image(
+  Widget _image(
+    ImageProvider provider,
+    BoxFit fit, {
+    Alignment alignment = Alignment.center,
+    bool fill = false,
+  }) =>
+      Image(
         image: provider,
         width: width,
+        height: fill ? double.infinity : null,
         fit: fit,
+        alignment: alignment,
         gaplessPlayback: true,
         loadingBuilder: (context, child, progress) =>
             progress == null ? child : _placeholder(),
@@ -518,7 +676,7 @@ class _Cover extends StatelessWidget {
     if (compact) {
       return ColoredBox(
         color: const Color(0xFFF0F0F2),
-        child: _image(provider, BoxFit.contain),
+        child: _image(provider, BoxFit.contain, fill: true),
       );
     }
 
@@ -538,7 +696,35 @@ class _Cover extends StatelessWidget {
             },
           ),
         ),
-        Center(child: _image(provider, BoxFit.contain)),
+        Center(
+          child: _image(
+            provider,
+            crop ? BoxFit.cover : BoxFit.contain,
+            alignment: crop ? Alignment.topCenter : Alignment.center,
+            fill: true,
+          ),
+        ),
+        if (crop)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 42,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.18),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

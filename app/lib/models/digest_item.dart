@@ -14,6 +14,9 @@ class DigestItem {
     required this.canonicalUrl,
     this.category = '',
     this.imageUrl = '',
+    this.imageWidth = 0,
+    this.imageHeight = 0,
+    this.rawSummary = '',
     this.sourceName = '',
     this.evidenceLinks = const [],
     this.keywords = const [],
@@ -32,6 +35,11 @@ class DigestItem {
   final String canonicalUrl;
   final String category;
   final String imageUrl;
+  final int imageWidth;
+  final int imageHeight;
+
+  /// 源站摘要，用于关闭大模型总结时回退。
+  final String rawSummary;
   final String sourceName;
   final List<String> evidenceLinks;
   final List<String> keywords;
@@ -42,6 +50,23 @@ class DigestItem {
   final List<String> body;
 
   bool get isCompact => layout == 'compact';
+
+  bool get hasImage => imageUrl.isNotEmpty;
+
+  bool get hasImageSize => imageWidth > 0 && imageHeight > 0;
+
+  double? get imageAspect => hasImageSize ? imageWidth / imageHeight : null;
+
+  /// 大图放大会糊的图片，只做小缩略图。
+  bool get isLowResImage =>
+      hasImageSize && (imageWidth < 480 || imageHeight < 240);
+
+  /// 连小缩略图都不值得占位置。
+  bool get isTinyImage =>
+      hasImageSize && (imageWidth < 240 || imageHeight < 140);
+
+  /// 极端长图，首页只展示上半部分，阅读页仍可完整查看。
+  bool get isLongImage => imageAspect != null && imageAspect! < 0.55;
 
   String get reliabilityLabel => switch (reliabilityLevel) {
         'high' => '高可信',
@@ -73,6 +98,9 @@ class DigestItem {
         'canonical_url': canonicalUrl,
         'category': category,
         'image_url': imageUrl,
+        'image_width': imageWidth,
+        'image_height': imageHeight,
+        'raw_summary': rawSummary,
         'source_name': sourceName,
         'evidence_links': evidenceLinks,
         'keywords': keywords,
@@ -92,6 +120,9 @@ class DigestItem {
         canonicalUrl: (json['canonical_url'] ?? '') as String,
         category: (json['category'] ?? '') as String,
         imageUrl: (json['image_url'] ?? '') as String,
+        imageWidth: (json['image_width'] as num?)?.toInt() ?? 0,
+        imageHeight: (json['image_height'] as num?)?.toInt() ?? 0,
+        rawSummary: (json['raw_summary'] ?? '') as String,
         sourceName: (json['source_name'] ?? '') as String,
         evidenceLinks: ((json['evidence_links'] as List?) ?? const [])
             .map((e) => e.toString())
@@ -122,6 +153,9 @@ class DigestItem {
         canonicalUrl: (json['url'] ?? '') as String,
         category: (json['category'] ?? '') as String,
         imageUrl: (json['image'] ?? '') as String,
+        imageWidth: (json['image_width'] as num?)?.toInt() ?? 0,
+        imageHeight: (json['image_height'] as num?)?.toInt() ?? 0,
+        rawSummary: (json['summary'] ?? '') as String,
         sourceName: (json['source'] ?? '') as String,
         keywords: ((json['keywords'] as List?) ?? const [])
             .map((e) => e.toString())
