@@ -6,7 +6,7 @@
   <a href="https://flutter.dev"><img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white&style=flat-square"></a>
   <a href="https://developer.android.com"><img alt="Android" src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white&style=flat-square"></a>
   <a href="app/RELEASE-0.7.6.md"><img alt="Version" src="https://img.shields.io/badge/version-0.7.6-5F6F57?style=flat-square"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-63%20passed-5F6F57?style=flat-square">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-64%20passed-5F6F57?style=flat-square">
   <a href="https://github.com/mmlswa/sift"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-mmlswa%2Fsift-181717?logo=github&style=flat-square"></a>
 </p>
 
@@ -40,7 +40,7 @@ RSS 没死，只是大多数阅读器把“未读”变成了另一种工作。S
 
 ## 几个设计选择
 
-**图片决定版式，约三成页面两卡。** 普通图按原始比例给高度，低清图缩成侧边小图，极端长图只展示上半部分；双条页把图放到侧面，正文优先。分页目标约 30%，但不把长文、异常长图或读不完的内容硬塞在一页。无图内容也有自己的版式，不会拿关键词水印硬填。
+**图片决定版式，约三成页面两卡。** 普通图按原始比例给高度，低清图缩成侧边小图，极端长图只展示上半部分；双条页把图放到侧面，正文优先。分页目标约 30%，双卡预算优先给最空的短无图页，但不把长文、异常长图或读不完的内容硬塞在一页。无图内容有自己的整页居中版式，不会拿关键词水印硬填。
 
 **先本地，后模型。** 抓源、标题预排序和本地排序先跑完，信息流立刻铺开；模型精排在后台继续，完成后替换。正在读的时候只挂一个“有新内容”胶囊，点一下才换。
 
@@ -106,7 +106,7 @@ powershell -ExecutionPolicy Bypass -File tools/build_release.ps1
 
 不注入 Key 的构建会进入首次配置页。分发包把地址、模型名和 Key 通过 `--dart-define` 写进 APK；Key 也会存进系统安全存储，但不会进入仓库。
 
-63 项 Flutter 测试覆盖源目录、标题分析、去重、候选池覆盖、排序反馈、分页、图片尺寸/提取、卡片布局和阅读页回退。
+64 项 Flutter 测试覆盖源目录、标题分析、去重、候选池覆盖、排序反馈、分页、图片尺寸/提取、卡片布局和阅读页回退。
 
 ## 边界
 
