@@ -95,12 +95,42 @@ void main() {
             image: 'https://example.com/b.jpg',
             imageWidth: 1200,
             imageHeight: 800),
+        item('img-c',
+            image: 'https://example.com/c.jpg',
+            imageWidth: 1200,
+            imageHeight: 800),
+        item('img-d',
+            image: 'https://example.com/d.jpg',
+            imageWidth: 1200,
+            imageHeight: 800),
+      ]);
+      expect(pages.first, ['img-a', 'img-b']);
+    });
+
+    test('spends the pairing budget on the emptiest text pages first', () {
+      final pages = paginate([
+        item('img-a',
+            image: 'https://example.com/a.jpg',
+            imageWidth: 1200,
+            imageHeight: 800),
+        item('img-b',
+            image: 'https://example.com/b.jpg',
+            imageWidth: 1200,
+            imageHeight: 800),
+        item('img-c',
+            image: 'https://example.com/c.jpg',
+            imageWidth: 1200,
+            imageHeight: 800),
         item('text-a'),
         item('text-b'),
         item('text-c'),
-        item('text-d'),
       ]);
-      expect(pages.first, ['img-a', 'img-b']);
+      // 只有 1 个双卡预算时，先合两条短无图，而不是前面的两张图。
+      expect(
+        pages.any((page) => page.join(',') == 'text-a,text-b'),
+        isTrue,
+      );
+      expect(pages.first, ['img-a']);
     });
 
     test('does not pair a long image with a short card', () {

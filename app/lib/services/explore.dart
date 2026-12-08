@@ -110,13 +110,46 @@ List<List<String>> paginate(List<DigestItem> items) {
     return (aShort || bShort) && itemLength(a) + itemLength(b) <= 380;
   }
 
+  // 先补最空的页面：两条短无图 > 一条短无图 + 一条图 > 两张图。
+  // 否则按顺序贪心会把预算花在开头的图上，后面只剩一条短无图独占整页。
+  int pairPriority(DigestItem a, DigestItem b) {
+    final aHasImage = a.imageUrl.isNotEmpty;
+    final bHasImage = b.imageUrl.isNotEmpty;
+    if (!aHasImage && !bHasImage) {
+      return isTextShort(a) && isTextShort(b) ? 0 : 1;
+    }
+    if (aHasImage && bHasImage) return 3;
+    return 2;
+  }
+
+  final candidates = <({int index, int priority})>[];
+  for (var i = 0; i + 1 < items.length; i++) {
+    if (canPair(items[i], items[i + 1])) {
+      candidates.add((index: i, priority: pairPriority(items[i], items[i + 1])));
+    }
+  }
+  candidates.sort((a, b) {
+    final byPriority = a.priority.compareTo(b.priority);
+    return byPriority != 0 ? byPriority : a.index.compareTo(b.index);
+  });
+
+  final paired = <int>{};
+  for (final candidate in candidates) {
+    if (pairsLeft == 0) break;
+    if (paired.contains(candidate.index) ||
+        paired.contains(candidate.index + 1)) {
+      continue;
+    }
+    paired
+      ..add(candidate.index)
+      ..add(candidate.index + 1);
+    pairsLeft--;
+  }
+
   var i = 0;
   while (i < items.length) {
-    if (i + 1 < items.length &&
-        pairsLeft > 0 &&
-        canPair(items[i], items[i + 1])) {
+    if (paired.contains(i) && i + 1 < items.length) {
       pages.add([items[i].articleId, items[i + 1].articleId]);
-      pairsLeft--;
       i += 2;
     } else {
       pages.add([items[i].articleId]);

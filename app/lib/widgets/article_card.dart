@@ -370,7 +370,7 @@ class _ArticleCardState extends State<ArticleCard> {
     return _buildTopFull(constraints, mode);
   }
 
-  /// 无图整屏：标题、摘要和推荐理由从顶部排，避免短内容在页面中间悬空。
+  /// 无图整屏：内容在页面可用高度里居中，避免短内容堆在顶部、下面空一大片。
   Widget _buildTextFull() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
@@ -387,7 +387,7 @@ class _ArticleCardState extends State<ArticleCard> {
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: constraints.maxHeight),
                   child: Column(
-                    mainAxisAlignment: MainAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const SizedBox(height: 18),
