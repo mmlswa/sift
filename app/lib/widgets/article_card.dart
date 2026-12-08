@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -9,7 +11,10 @@ import '../theme.dart';
 /// 版式借了杂志内页的骨架：顶部一条很细的来源/时间，正文先标题后摘要，
 /// 推荐理由单独一行，底部才是关键词和收藏状态。无图内容不再放巨型关键词
 /// 水印，也不重复关键词，而是把正文整块居中，留白只做呼吸，不抢内容。
-class ArticleCard extends StatelessWidget {
+///
+/// 图片按原始横纵比适配：横图铺满封面，竖图完整显示并加一层模糊背景，
+/// 同时根据竖/横比例调整图片区域占比，避免竖图被裁掉主体。
+class ArticleCard extends StatefulWidget {
   const ArticleCard({
     super.key,
     required this.item,
@@ -28,6 +33,33 @@ class ArticleCard extends StatelessWidget {
 
   /// like / dislike。为空表示还没表态。
   final String? opinion;
+
+  @override
+  State<ArticleCard> createState() => _ArticleCardState();
+}
+
+class _ArticleCardState extends State<ArticleCard> {
+  bool _imageFailed = false;
+
+  DigestItem get item => widget.item;
+  bool get compact => widget.compact;
+  bool get saved => widget.saved;
+  bool get readLater => widget.readLater;
+  String? get opinion => widget.opinion;
+  VoidCallback? get onTap => widget.onTap;
+
+  @override
+  void didUpdateWidget(covariant ArticleCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.imageUrl != widget.item.imageUrl) {
+      _imageFailed = false;
+    }
+  }
+
+  void _markImageFailed() {
+    if (!mounted || _imageFailed) return;
+    setState(() => _imageFailed = true);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -165,7 +197,7 @@ class ArticleCard extends StatelessWidget {
   }
 
   Widget _buildFull() {
-    final hasImage = item.imageUrl.isNotEmpty;
+    final hasImage = item.imageUrl.isNotEmpty && !_imageFailed;
     final title = Text(
       item.personalizedTitle,
       maxLines: 3,
@@ -192,10 +224,13 @@ class ArticleCard extends StatelessWidget {
             Container(height: 1, color: kHairline),
             const SizedBox(height: 14),
             Expanded(
-              flex: 10,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(18),
-                child: _Cover(url: item.imageUrl, width: double.infinity),
+                child: _Cover(
+                  url: item.imageUrl,
+                  width: double.infinity,
+                  onError: _markImageFailed,
+                ),
               ),
             ),
             const SizedBox(height: 18),
@@ -262,7 +297,7 @@ class ArticleCard extends StatelessWidget {
   }
 
   Widget _buildCompact() {
-    final hasImage = item.imageUrl.isNotEmpty;
+    final hasImage = item.imageUrl.isNotEmpty && !_imageFailed;
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -315,6 +350,8 @@ class ArticleCard extends StatelessWidget {
                       child: _Cover(
                         url: item.imageUrl,
                         width: double.infinity,
+                        compact: true,
+                        onError: _markImageFailed,
                       ),
                     ),
                   ),
@@ -368,31 +405,74 @@ class _StateMark extends StatelessWidget {
 }
 
 /// 配图：本地演示用 asset，线上内容用缓存网络图。
+///
+/// 全屏卡不裁切任何图片：前景用 `BoxFit.contain` 完整显示，
+/// 背后铺同一张图的模糊放大版填满剩余区域。这样竖图、横图、信息图
+/// 都能读到完整画面，也不会在两侧或上下留下生硬的白块。
 class _Cover extends StatelessWidget {
-  const _Cover({required this.url, this.width});
+  const _Cover({
+    required this.url,
+    this.width,
+    this.compact = false,
+    this.onError,
+  });
 
   final String url;
   final double? width;
+  final bool compact;
+  final VoidCallback? onError;
+
+  ImageProvider get _provider => url.startsWith('assets/')
+      ? AssetImage(url) as ImageProvider
+      : CachedNetworkImageProvider(url) as ImageProvider;
+
+  Widget _placeholder() => Container(
+        width: width,
+        color: const Color(0xFFF0F0F2),
+      );
+
+  void _notifyError() {
+    final callback = onError;
+    if (callback == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => callback());
+  }
+
+  Widget _image(ImageProvider provider, BoxFit fit) => Image(
+        image: provider,
+        width: width,
+        fit: fit,
+        gaplessPlayback: true,
+        loadingBuilder: (context, child, progress) =>
+            progress == null ? child : _placeholder(),
+        errorBuilder: (_, __, ___) {
+          _notifyError();
+          return _placeholder();
+        },
+      );
 
   @override
   Widget build(BuildContext context) {
-    if (url.startsWith('assets/')) {
-      return Image.asset(
-        url,
-        width: width,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) =>
-            Container(width: width, color: const Color(0xFFF0F0F2)),
-      );
-    }
-    return CachedNetworkImage(
-      imageUrl: url,
-      width: width,
-      fit: BoxFit.cover,
-      placeholder: (_, __) =>
-          Container(width: width, color: const Color(0xFFF0F0F2)),
-      errorWidget: (_, __, ___) =>
-          Container(width: width, color: const Color(0xFFF0F0F2)),
+    final provider = _provider;
+    if (compact) return _image(provider, BoxFit.cover);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Image(
+            image: provider,
+            fit: BoxFit.cover,
+            color: Colors.black.withValues(alpha: 0.22),
+            colorBlendMode: BlendMode.darken,
+            errorBuilder: (_, __, ___) {
+              _notifyError();
+              return const ColoredBox(color: Color(0xFFE8E8EA));
+            },
+          ),
+        ),
+        Center(child: _image(provider, BoxFit.contain)),
+      ],
     );
   }
 }

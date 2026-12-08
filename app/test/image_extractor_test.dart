@@ -56,6 +56,7 @@ void main() {
       const block = '''
         <link rel="enclosure" type="image/jpeg" href="https://cdn.example.com/photo.jpg" />
         <img src="https://cdn.example.com/logo.png" width="1200" height="800">
+        <img src="https://static.oschina.net/new-osc/img/logo_osc.png" width="1200" height="800">
       ''';
       expect(
         ImageExtractor.fromFeedBlock(block, 'https://example.com/post/1'),
@@ -74,6 +75,30 @@ void main() {
       expect(
         ImageExtractor.fromHtml(html, 'https://example.com/post/1'),
         'https://cdn.example.com/og.jpg',
+      );
+    });
+
+    test('ignores an Open Graph logo and falls back to an article photo', () {
+      const html = '''
+        <html><head>
+        <meta property="og:image" content="https://cdn.example.com/logo_og.png" />
+        </head><body>
+        <img src="/body.jpg" width="1200" height="800">
+        </body></html>
+      ''';
+      expect(
+        ImageExtractor.fromHtml(html, 'https://example.com/post/1'),
+        'https://example.com/body.jpg',
+      );
+    });
+
+    test('ignores a feed share poster', () {
+      const block = '''
+        <img src="https://images.example.com/uploads/2023/tkrss/share.png" width="750" height="400">
+      ''';
+      expect(
+        ImageExtractor.fromFeedBlock(block, 'https://example.com/post/1'),
+        isEmpty,
       );
     });
 

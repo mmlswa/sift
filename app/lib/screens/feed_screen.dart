@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/digest_item.dart';
@@ -42,6 +44,9 @@ class _FeedScreenState extends State<FeedScreen> {
 
   int _tab = 0;
   bool _booting = true;
+  bool _backgroundRefreshing = false;
+  bool _userMoved = false;
+  FeedDoc? _pendingDoc;
   String? _error;
   DateTime _pageEnteredAt = DateTime.now();
 
@@ -79,10 +84,94 @@ class _FeedScreenState extends State<FeedScreen> {
       return;
     }
 
+    // 先读本地内容库，让用户马上开始读；抓取和模型调用放到后台，
+    // 不阻塞首屏。没有缓存时才等第一轮生成。
+    final cached = await _feed.readCached();
+    if (cached != null &&
+        (cached.recommend.isNotEmpty || cached.explore.isNotEmpty)) {
+      if (!mounted) return;
+      setState(() {
+        _applyDoc(cached, reset: true);
+        _booting = false;
+      });
+      // 缓存先上屏；刷新放到阅读的同时进行。刚生成不久的缓存不重复消耗额度。
+      final age = DateTime.now().difference(cached.generatedAt);
+      if (age > const Duration(minutes: 5)) {
+        unawaited(_refreshInBackground());
+      }
+      return;
+    }
+
     await _ensure(0, initial: true);
     if (!mounted) return;
     setState(() => _booting = false);
     if (_tab == 1) await _ensure(1);
+  }
+
+  /// 把一份 FeedDoc 同时铺到推荐和探索两栏；没有内容的栏目留给 _ensure。
+  void _applyDoc(FeedDoc doc, {required bool reset}) {
+    for (final tab in const [0, 1]) {
+      final items = doc.forMode(_mode(tab));
+      if (items.isEmpty) {
+        _loaded.remove(tab);
+        continue;
+      }
+      _apply(
+        tab,
+        FeedBatch(items: items, pages: const []),
+        reset: reset,
+      );
+      _loaded.add(tab);
+    }
+  }
+
+  /// 本地快速版上屏：先让用户有内容可读，模型精排完成后再就地替换。
+  void _showLocalDoc(FeedDoc doc) {
+    if (!mounted) return;
+    setState(() {
+      _applyDoc(doc, reset: true);
+      _booting = false;
+      _userMoved = false;
+      _pendingDoc = null;
+      if (doc.recommend.isNotEmpty || doc.explore.isNotEmpty) {
+        _error = null;
+      }
+    });
+  }
+
+  /// 启动后阅读时静默刷新。用户已经翻页时不抢当前阅读位置，
+  /// 只挂一个“有新内容”提示，等用户主动切换。
+  Future<void> _refreshInBackground() async {
+    if (_localMode || _backgroundRefreshing) return;
+    _backgroundRefreshing = true;
+    if (mounted) setState(() {});
+    try {
+      final doc = await _feed.load(force: true);
+      if (!mounted) return;
+      if (_userMoved) {
+        setState(() => _pendingDoc = doc);
+      } else {
+        setState(() {
+          _applyDoc(doc, reset: false);
+          _pendingDoc = null;
+        });
+      }
+    } catch (_) {
+      // 后台刷新失败保留当前缓存，不打断阅读。
+    } finally {
+      _backgroundRefreshing = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _applyPending() {
+    final doc = _pendingDoc;
+    if (doc == null) return;
+    setState(() {
+      _applyDoc(doc, reset: true);
+      _pendingDoc = null;
+    });
+    _toast('已更新内容');
   }
 
   /// 首次进入某一栏：读本地内容库；没有就现场生成一份。
@@ -91,12 +180,11 @@ class _FeedScreenState extends State<FeedScreen> {
     _busy.add(tab);
     if (mounted) setState(() {});
     try {
-      final doc = await _feed.load();
+      final doc = await _feed.load(onLocalReady: _showLocalDoc);
       if (!mounted) return;
       final items = doc.forMode(_mode(tab));
       setState(() {
-        _apply(tab, FeedBatch(items: items, pages: const []));
-        _loaded.add(tab);
+        _applyDoc(doc, reset: false);
         if (items.isNotEmpty && _error != null) _error = null;
       });
       if (items.isEmpty) {
@@ -120,19 +208,30 @@ class _FeedScreenState extends State<FeedScreen> {
       _toast('演示内容是内置的');
       return;
     }
-    if (_busy.contains(tab)) return;
+    if (_busy.contains(tab) || _backgroundRefreshing) return;
     _busy.add(tab);
     if (mounted) setState(() {});
     try {
-      final doc = await _feed.load(force: true);
-      if (!mounted) return;
-      final items = doc.forMode(_mode(tab));
-      setState(() {
-        _apply(tab, FeedBatch(items: items, pages: const []));
-        _loaded.add(tab);
-        if (items.isNotEmpty) _error = null;
+      final doc = await _feed.refresh(onLocalReady: (local) {
+        if (!mounted) return;
+        _showLocalDoc(local);
+        if (!silent) _toast('已先显示本地筛选，AI 精排中…');
       });
-      if (!silent) _toast('已更新 ${items.length} 条内容');
+      if (!mounted) return;
+      if (_userMoved) {
+        setState(() => _pendingDoc = doc);
+      } else {
+        setState(() {
+          _applyDoc(doc, reset: false);
+          _pendingDoc = null;
+          if (doc.recommend.isNotEmpty || doc.explore.isNotEmpty) {
+            _error = null;
+          }
+        });
+      }
+      if (!silent) {
+        _toast('已更新 ${doc.forMode(_mode(tab)).length} 条内容');
+      }
     } catch (e) {
       if (!mounted) return;
       final message = e is FormatException ? e.message : '更新失败，已保留现有内容';
@@ -144,9 +243,10 @@ class _FeedScreenState extends State<FeedScreen> {
     }
   }
 
-  /// 合并进当前栏；append=false 时整批替换。
+  /// 合并进当前栏；append=false 时整批替换。reset=false 用于后台刷新，
+  /// 保留当前阅读页，不把用户从正在读的位置踢回第一页。
   void _apply(int tab, FeedBatch batch,
-      {bool append = false, bool force = false}) {
+      {bool append = false, bool force = false, bool reset = true}) {
     final merged = <String, DigestItem>{};
     if (append && !force) {
       for (final item in _items[tab] ?? const <DigestItem>[]) {
@@ -160,10 +260,16 @@ class _FeedScreenState extends State<FeedScreen> {
     _items[tab] = items;
     _pages[tab] = FeedBatch(items: items, pages: paginate(items)).pageItems;
     _offlineTab[tab] = batch.cached;
-    if (!append) {
+    if (!append && reset) {
       _index[tab] = 0;
       final controller = tab == 0 ? _recController : _expController;
       if (controller.hasClients) controller.jumpToPage(0);
+    } else if (!append) {
+      final pages = _pages[tab] ?? const <List<DigestItem>>[];
+      final current = _index[tab] ?? 0;
+      if (pages.isNotEmpty && current >= pages.length) {
+        _index[tab] = pages.length - 1;
+      }
     }
   }
 
@@ -246,6 +352,7 @@ class _FeedScreenState extends State<FeedScreen> {
 
   /// 点卡片进入阅读页；原文链接放在阅读页底部，不再直接跳出应用。
   Future<void> _open(DigestItem item) async {
+    _userMoved = true;
     await _feedback(item, 'open');
     if (!mounted) return;
     final started = DateTime.now();
@@ -286,6 +393,7 @@ class _FeedScreenState extends State<FeedScreen> {
     if (_tab == index) return;
     setState(() {
       _tab = index;
+      _userMoved = true;
       _pageEnteredAt = DateTime.now();
     });
     _ensure(index);
@@ -344,11 +452,11 @@ class _FeedScreenState extends State<FeedScreen> {
               onTab: _switchTab,
               onSettings: _openSettings,
               onRefresh: () => _refresh(_tab),
-              busy: _busy.contains(_tab)),
+              busy: _busy.contains(_tab) || _backgroundRefreshing),
           Expanded(
             child: _EmptyState(
               message: _error ?? '这一栏还没有内容。重新加载一批，或先检查模型设置。',
-              busy: _busy.contains(_tab),
+              busy: _busy.contains(_tab) || _backgroundRefreshing,
               onRetry: () => _refresh(_tab),
               onSettings: _openSettings,
             ),
@@ -364,7 +472,7 @@ class _FeedScreenState extends State<FeedScreen> {
           onTab: _switchTab,
           onSettings: _openSettings,
           onRefresh: () => _refresh(_tab),
-          busy: _busy.contains(_tab),
+          busy: _busy.contains(_tab) || _backgroundRefreshing,
         ),
         Expanded(
           child: IndexedStack(
@@ -403,6 +511,7 @@ class _FeedScreenState extends State<FeedScreen> {
             final previous = _pages[tab]![_index[tab] ?? 0];
             final dwell =
                 DateTime.now().difference(_pageEnteredAt).inMilliseconds;
+            if (i != (_index[tab] ?? 0)) _userMoved = true;
             // 连续快滑是很强的"不感兴趣"信号，但只在很快时才记。
             if (dwell < 1200 && previous.isNotEmpty) {
               _feedback(previous.first, 'skip_fast', dwellMs: dwell);
@@ -415,17 +524,11 @@ class _FeedScreenState extends State<FeedScreen> {
           },
           itemBuilder: (context, i) => _buildPage(tab, i),
         ),
-        if (_busy.contains(tab))
-          const Positioned(
+        if (_pendingDoc != null)
+          Positioned(
             top: 8,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2)),
-            ),
+            right: 16,
+            child: _UpdatePill(onTap: _applyPending),
           ),
         if (_offlineTab[tab] == true)
           const Positioned(top: 10, left: 20, child: _OfflineBadge()),
@@ -614,6 +717,36 @@ class _OfflineBadge extends StatelessWidget {
       ),
       child: Text('离线内容',
           style: siftText(size: 11, color: kSecondary, height: 1.2)),
+    );
+  }
+}
+
+class _UpdatePill extends StatelessWidget {
+  const _UpdatePill({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: kInk,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.auto_awesome, size: 12, color: Colors.white),
+              const SizedBox(width: 5),
+              Text('有新内容',
+                  style: siftText(size: 11, color: Colors.white, height: 1.2)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

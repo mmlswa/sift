@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -27,17 +28,19 @@ import 'title_analyzer.dart';
 ///    结果写进本地 feed_doc.json，信息流只读这份文档。
 /// 文档超过 6 小时会在下次启动时静默重生成；下拉刷新强制重生成。
 class ModelFeed {
-  /// 全量源 150+，每轮抓 80 个，约两轮覆盖一遍。
-  static const _fetchBatch = 80;
-  static const _fetchConcurrency = 20;
+  /// 全量源 150+，每轮抓 32 个，一轮并发抓完，优先保证首屏速度。
+  static const _fetchBatch = 32;
+  static const _fetchConcurrency = 32;
   static const _perSourceItems = 10;
-  static const _maxCandidates = 600;
+  static const _maxCandidates = 320;
 
   /// 送进模型的候选上限，先本地排序再截断。
-  static const _maxForModel = 120;
+  static const _maxForModel = 64;
   static const _maxPerSource = 3;
   static const _maxPerCategory = 16;
   static const _minChinese = 36;
+
+  static bool _discoveringSources = false;
 
   static const _seedKeywords = <String>[
     '人工智能',
@@ -54,7 +57,10 @@ class ModelFeed {
     '科技政策',
   ];
 
-  Future<FeedDoc> load({bool force = false}) async {
+  Future<FeedDoc> load({
+    bool force = false,
+    void Function(FeedDoc)? onLocalReady,
+  }) async {
     final cached = await _readDoc();
     // 有缓存先给缓存，哪怕已经过期。抓取和模型调用都要几十秒，
     // 不该让用户每次打开都盯着“正在取内容”；刷新按钮仍然强制重生成。
@@ -64,7 +70,7 @@ class ModelFeed {
       return cached;
     }
     try {
-      final fresh = await refresh();
+      final fresh = await refresh(onLocalReady: onLocalReady);
       return fresh;
     } catch (_) {
       if (cached != null) return cached;
@@ -72,23 +78,20 @@ class ModelFeed {
     }
   }
 
-  Future<FeedDoc> refresh() async {
+  Future<FeedDoc> refresh({void Function(FeedDoc)? onLocalReady}) async {
     final config = await KeyStore.instance.load();
     final store = SourceStore();
-    var sources = await store.load();
+    final sources = await store.load();
     await KeywordLibrary.instance.load();
     await ProfileStore.instance.load();
     final profile = ProfileStore.instance;
 
-    // 每天最多让模型补充一次源，避免频繁调用。
-    if (config != null &&
+    // 源发现只影响下一轮，不阻塞本轮刷新。此前它排在抓取前，
+    // 每天第一次刷新会白等一次模型 + 5 个源探测。
+    final shouldDiscover = config != null &&
         config.apiKey.isNotEmpty &&
         DateTime.now().difference(sources.discoveredAt) >
-            const Duration(hours: 24)) {
-      final added = await _discoverSources(store, sources.sources, config);
-      if (added > 0) sources = await store.load();
-      await store.markDiscovered();
-    }
+            const Duration(hours: 24);
 
     final batch = await store.takeBatch(_fetchBatch);
     final collected = await _collect(batch);
@@ -97,8 +100,28 @@ class ModelFeed {
     final candidates = _selectForModel(deduped);
     final totalSources = sources.sources.length;
 
-    // 模型给的是候选池，最终版面由本地排序器决定；模型失败时本地池仍然可用。
+    // 本地池先成一份可读版面，不等模型。用户点刷新后先看到这一版，
+    // 模型精排完成后再在不打断阅读的前提下替换。
     final localPool = _localPool(deduped, profile, limit: 40);
+    final localRankPool = _toRankPool(localPool);
+    final localDoc = _buildDocFromPool(
+      localRankPool,
+      profile,
+      totalSources: totalSources,
+      fetchedSourceCount: batch.length,
+      candidateCount: collected.length,
+      dedupedCount: deduped.length,
+      analyzedCount: analyzed.length,
+    );
+    if (localDoc.recommend.isNotEmpty || localDoc.explore.isNotEmpty) {
+      try {
+        onLocalReady?.call(localDoc);
+      } catch (_) {
+        // 本地内容上屏失败不影响后面的精排。
+      }
+    }
+
+    // 模型给的是候选池，最终版面由本地排序器决定；模型失败时本地池仍然可用。
     var pool = <CuratedItem>[];
     if (config != null && config.apiKey.isNotEmpty && candidates.isNotEmpty) {
       try {
@@ -114,11 +137,11 @@ class ModelFeed {
       throw const FormatException('没有取到可用内容');
     }
 
-    // 先取一个 24 条的候选窗，把缺图条目补上原文页封面，再定最终 8+6。
+    // 先取一个 18 条的候选窗，把缺图条目补上原文页封面，再定最终 8+6。
     // 这样图片配额不是等排版完才补，避免首页被无图卡片占满。
     final coverWindowRanked = Ranker.recommend(
       rankPool,
-      limit: 24,
+      limit: 18,
       profileStrength: profile.strength,
     );
     final coverWindow =
@@ -180,7 +203,60 @@ class ModelFeed {
       rankedCount: finalRankPool.length,
     );
     await _writeDoc(doc);
+    if (shouldDiscover) {
+      _scheduleSourceDiscovery(store, sources, config);
+    }
     return doc;
+  }
+
+  /// 本地快速版面：不做封面补抓、不调模型，先把 RSS 里已有内容排出来。
+  FeedDoc _buildDocFromPool(
+    List<RankCandidate> rankPool,
+    ProfileStore profile, {
+    required int totalSources,
+    required int fetchedSourceCount,
+    required int candidateCount,
+    required int dedupedCount,
+    required int analyzedCount,
+  }) {
+    final recommendRanked = Ranker.recommend(
+      rankPool,
+      limit: 8,
+      profileStrength: profile.strength,
+    );
+    final recommendItems =
+        recommendRanked.map((e) => e.item.payload as CuratedItem).toList();
+    final recommendIds = recommendRanked.map((e) => e.item.id).toSet();
+    final recommendCategories =
+        recommendRanked.map((e) => e.item.category).toSet();
+    final recommendSources = recommendRanked.map((e) => e.item.source).toSet();
+    final recommendTopics = {
+      for (final item in recommendItems)
+        if (item.keywords.isNotEmpty) item.keywords.first.toLowerCase(),
+    };
+    final exploreRanked = Ranker.explore(
+      rankPool,
+      limit: 6,
+      profileStrength: profile.strength,
+      excludeIds: recommendIds,
+      excludeCategories: recommendCategories,
+      excludeSources: recommendSources,
+      excludeTopics: recommendTopics,
+    );
+    final exploreItems =
+        exploreRanked.map((e) => e.item.payload as CuratedItem).toList();
+    return FeedDoc(
+      generatedAt: DateTime.now(),
+      recommend: _toItems(recommendItems),
+      explore: _toItems(exploreItems),
+      keywords: _keywordWeights(recommendItems, exploreItems),
+      sourceCount: totalSources,
+      fetchedSourceCount: fetchedSourceCount,
+      candidateCount: candidateCount,
+      dedupedCount: dedupedCount,
+      analyzedCount: analyzedCount,
+      rankedCount: rankPool.length,
+    );
   }
 
   List<CuratedItem> _mergePool(
@@ -351,7 +427,7 @@ class ModelFeed {
       final response = await http.get(
         Uri.parse(source.url),
         headers: {'User-Agent': 'Sift/0.7.2 (news reader)'},
-      ).timeout(const Duration(seconds: 8));
+      ).timeout(const Duration(seconds: 4));
       if (response.statusCode != 200) {
         await SourceHealthStore.instance.record(source.url, ok: false);
         return const [];
@@ -596,6 +672,26 @@ $known
     }
   }
 
+  /// 源发现放到本轮内容生成之后，避免每天第一次刷新被它拖慢。
+  void _scheduleSourceDiscovery(
+    SourceStore store,
+    SourceDoc sources,
+    ModelConfig config,
+  ) {
+    if (_discoveringSources) return;
+    _discoveringSources = true;
+    unawaited(Future<void>(() async {
+      try {
+        await _discoverSources(store, sources.sources, config);
+        await store.markDiscovered();
+      } catch (_) {
+        // 失败不影响本轮内容，下次刷新再试。
+      } finally {
+        _discoveringSources = false;
+      }
+    }));
+  }
+
   String _entryLink(String block) {
     final plain = _text(block, 'link');
     if (plain.isNotEmpty) return plain;
@@ -689,7 +785,7 @@ $known
     for (var i = 0; i < candidates.length; i++) {
       final c = candidates[i];
       final summary =
-          c.summary.length > 80 ? '${c.summary.substring(0, 80)}…' : c.summary;
+          c.summary.length > 60 ? '${c.summary.substring(0, 60)}…' : c.summary;
       final titleTerms = (c.signal?.keywords ?? const []).take(3).join('/');
       final match = (c.signal?.profileScore ?? 0).toStringAsFixed(2);
       lines.add(
@@ -713,7 +809,7 @@ ${lines.join('\n')}
 请只从候选项里挑选，不要编造。输出 JSON：
 {"recommend":[{"i":0,"title":"中文标题","summary":"一句中文摘要","reason":"一句推荐理由","keywords":["词1","词2"],"weight":0.9}],
  "explore":[{"i":5,"title":"...","summary":"...","reason":"...","keywords":["..."],"weight":0.6}]}
-recommend 10 条候选池：优先贴合上面的关注方向，同时保留信息密度；explore 8 条候选池：主动跳出画像，优先选不同领域、新鲜、可能让人眼前一亮的内容。
+recommend 8 条候选池：优先贴合上面的关注方向，同时保留信息密度；explore 6 条候选池：主动跳出画像，优先选不同领域、新鲜、可能让人眼前一亮的内容。
 这是候选池，客户端会再按来源、领域和关键词多样性选出最终的 8 + 6 条，所以宁可多给几条不同方向的，不要凑重复。
 同一条内容不要重复出现；recommend 里同一领域不超过 4 条，explore 尽量来自 4 个以上不同领域。
 中英文都要保留，中文不少于 4 条；不要把英文标题直接丢给中文读者，标题和摘要要改写成人话。
@@ -731,7 +827,7 @@ recommend 10 条候选池：优先贴合上面的关注方向，同时保留信�
           body: jsonEncode({
             'model': config.model,
             'temperature': 0.2,
-            'max_tokens': 16000,
+            'max_tokens': 5000,
             'reasoning_effort': 'low',
             'messages': [
               {
@@ -742,7 +838,7 @@ recommend 10 条候选池：优先贴合上面的关注方向，同时保留信�
             ],
           }),
         )
-        .timeout(const Duration(seconds: 120));
+        .timeout(const Duration(seconds: 90));
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw FormatException('模型返回 ${response.statusCode}');

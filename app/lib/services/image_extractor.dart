@@ -373,7 +373,7 @@ class ImageExtractor {
           lower.endsWith('.svg')) {
         return false;
       }
-      if (e.priority < 5 && _isDecorative(e.url)) return false;
+      if (_isDecorative(e.url)) return false;
       return true;
     }).toList();
     if (valid.isEmpty) return '';
@@ -383,12 +383,15 @@ class ImageExtractor {
 
   static bool _isDecorative(String url) {
     final lower = url.toLowerCase();
-    return lower.contains('/logo') ||
-        lower.contains('logo.') ||
+    return lower.contains('logo') ||
         lower.contains('/icon') ||
         lower.contains('icon.') ||
         lower.contains('avatar') ||
         lower.contains('sprite') ||
+        lower.contains('tkrss') ||
+        lower.contains('qrcode') ||
+        lower.contains('/qr') ||
+        lower.contains('qr_') ||
         lower.contains('blank.gif') ||
         lower.contains('transparent.');
   }
