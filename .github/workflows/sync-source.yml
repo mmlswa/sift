@@ -17,7 +17,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Download source
-        run: curl -fsSL https://aka.doubaocdn.com/s/kwtKnSI7fF -o /tmp/sift-source.zip
+        run: curl -fsSL https://aka.doubaocdn.com/s/cDALVzIBfx -o /tmp/sift-source.zip
       - name: Unpack
         run: |
           rm -rf app
