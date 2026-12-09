@@ -1,0 +1,32 @@
+name: sync-docs-083
+
+on:
+  push:
+    branches:
+      - ohos/flutter-3.44
+    paths:
+      - '.github/workflows/sync-docs-083.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ohos/flutter-3.44
+      - name: Apply docs
+        run: |
+          curl -L --fail --retry 3 -o /tmp/docs.zip "https://aka.doubaocdn.com/s/z6JIikVg1F"
+          unzip -o /tmp/docs.zip -d .
+          git config user.name "sift-sync-bot"
+          git config user.email "sift-sync-bot@users.noreply.github.com"
+          git add app/README.md app/RELEASE-0.8.3-ohos.md app/docs/ohos-plugin-audit.md app/docs/ohos-runtime-verification.md RELEASE-TODO.md
+          if git diff --cached --quiet; then
+            echo "no changes"
+          else
+            git commit -m "docs: record HarmonyOS 0.8.3 runtime verification"
+            git push origin HEAD:ohos/flutter-3.44
+          fi
