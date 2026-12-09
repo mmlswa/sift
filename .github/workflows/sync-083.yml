@@ -1,0 +1,78 @@
+name: sync-083-release
+
+on:
+  push:
+    branches: ["ohos/flutter-3.44"]
+    paths: [".github/workflows/sync-083.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/sift
+          curl -4 -fsSL --retry 5 --retry-all-errors --retry-delay 2 --max-time 900 "https://aka.doubaocdn.com/s/iQUZ2gwcMV" -o /tmp/sift/Sift-0.8.3.apk
+          curl -4 -fsSL --retry 5 --retry-all-errors --retry-delay 2 --max-time 900 "https://aka.doubaocdn.com/s/atxxCkcy91" -o /tmp/sift/Sift-0.8.3-source.zip
+          curl -4 -fsSL --retry 5 --retry-all-errors --retry-delay 2 --max-time 900 "https://aka.doubaocdn.com/s/oW4ofLIKBx" -o /tmp/sift/Sift-0.8.3-ohos-x64-debug.hap
+          curl -4 -fsSL --retry 5 --retry-all-errors --retry-delay 2 --max-time 900 "https://aka.doubaocdn.com/s/aobKVVFBfQ" -o /tmp/sift/Sift-0.8.3-ohos-x64-release.hap
+          curl -4 -fsSL --retry 5 --retry-all-errors --retry-delay 2 --max-time 900 "https://aka.doubaocdn.com/s/lOAlHx5AWg" -o /tmp/sift/Sift-0.8.3-ohos-arm64-release.hap
+          curl -4 -fsSL --retry 5 --retry-all-errors --retry-delay 2 --max-time 900 "https://aka.doubaocdn.com/s/Uv9Stms88Y" -o /tmp/sift/Sift-icon-512.png
+          curl -4 -fsSL --retry 5 --retry-all-errors --retry-delay 2 --max-time 900 "https://aka.doubaocdn.com/s/lQd5Uxlc3F" -o /tmp/sift/SHA256SUMS.txt
+
+      - name: Sync source
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/sift/src
+          mkdir -p /tmp/sift/src
+          unzip -q /tmp/sift/Sift-0.8.3-source.zip -d /tmp/sift/src
+          rsync -a --delete /tmp/sift/src/app/ app/
+          rsync -a --delete /tmp/sift/src/docs/ docs/
+          cp /tmp/sift/src/RELEASE-TODO.md RELEASE-TODO.md
+          cp /tmp/sift/src/README.md README.md
+
+      - name: Commit source
+        run: |
+          set -euo pipefail
+          git config user.name "sift-release-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no source changes"
+          else
+            git commit -m "release: sync Sift 0.8.3 source"
+            git push origin HEAD:ohos/flutter-3.44
+          fi
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release delete ohos-0.8.3 --yes --cleanup-tag || true
+          gh release create ohos-0.8.3 \
+            --title "Sift 0.8.3 · Android signed APK + HarmonyOS unsigned HAP" \
+            --notes-file /tmp/sift/src/app/RELEASE-0.8.3.md \
+            --prerelease \
+            "/tmp/sift/Sift-0.8.3.apk#Android signed APK" \
+            "/tmp/sift/Sift-0.8.3-source.zip#Android source" \
+            "/tmp/sift/Sift-0.8.3-ohos-x64-debug.hap#HarmonyOS x64 debug" \
+            "/tmp/sift/Sift-0.8.3-ohos-x64-release.hap#HarmonyOS x64 release" \
+            "/tmp/sift/Sift-0.8.3-ohos-arm64-release.hap#HarmonyOS arm64 release" \
+            "/tmp/sift/Sift-icon-512.png#Store icon 512" \
+            "/tmp/sift/SHA256SUMS.txt#SHA256SUMS"
+
+      - name: Remove workflow
+        run: |
+          set -euo pipefail
+          git rm .github/workflows/sync-083.yml
+          git commit -m "ci: remove one-off 0.8.3 sync workflow"
+          git push origin HEAD:ohos/flutter-3.44
