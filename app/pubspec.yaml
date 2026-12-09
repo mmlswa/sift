@@ -1,7 +1,7 @@
 name: sift
 description: Sift —— AI 个性化信息流
 publish_to: "none"
-version: 0.7.7+20
+version: 0.8.0+21
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -10,10 +10,15 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.2
+  # Android 继续走系统 Keystore；OHOS 没有兼容 Dart 3.12 的实现，KeyStore 内做沙箱文件降级。
   flutter_secure_storage: ^9.2.2
-  cached_network_image: ^3.4.1
+  # 原 cached_network_image 的 flutter_cache_manager 依赖 sqflite，OHOS 没有稳定实现；
+  # CE 版改用纯 Dart hive_ce 做磁盘缓存，API 与原包基本一致。
+  cached_network_image_ce: ^4.14.0
   url_launcher: ^6.3.0
+  url_launcher_harmonyos: ^6.3.3
   path_provider: ^2.1.4
+  path_provider_ohos: ^2.2.1
 
 dev_dependencies:
   flutter_test:

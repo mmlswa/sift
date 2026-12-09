@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Sift 个性化信息流"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Sift 个性化信息流"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Sift"
+    }
+  ]
+}

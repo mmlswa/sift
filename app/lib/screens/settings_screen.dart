@@ -487,10 +487,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 18),
                   const _Label('关于'),
                   const SizedBox(height: 12),
-                  const _AboutLine('版本', '0.7.7'),
-                  const _AboutLine('内容', '152 个随包源 · 系统语言优先 · 图片自适应排版'),
+                  const _AboutLine('版本', '0.8.0'),
+                  const _AboutLine('内容', '152 个随包源 · 系统语言优先 · 连续流排版'),
                   const _AboutLine(
-                      '推荐', '系统语言优先 · 40 条待读 · 触底自动续抓 12 条'),
+                      '推荐', '40 条待读 · 一屏 2–4 条 · 触底续抓 12 条'),
                   _AboutLine('词库', '$_libraryCount 个本地关键词 · 不上传'),
                   const _AboutLine('模型', '仅接在线 API，不使用本地模型'),
                   const _AboutLine('字体', '思源黑体 Noto Sans SC · SIL OFL 1.1'),

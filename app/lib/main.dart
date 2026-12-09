@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'embedded_config.dart';
 import 'screens/feed_screen.dart';
@@ -7,11 +8,21 @@ import 'services/settings.dart';
 import 'theme.dart';
 
 /// 演示模式：跳过配置页直接进信息流，只用于本机跑模拟器看界面。
-/// 正常构建（不加 --dart-define=SIFT_DEMO=true）不受影响。
-const bool _demoMode = bool.fromEnvironment('SIFT_DEMO');
+/// SIFT_LOCAL 同时启用内置内容，适合没有后端时验证 OHOS 首页。
+const bool _demoMode =
+    bool.fromEnvironment('SIFT_DEMO') || bool.fromEnvironment('SIFT_LOCAL');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // 首页是米白纸面；状态栏和手势区也保持纸色，避免底部出现一条黑边。
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: kPaper,
+    statusBarIconBrightness: Brightness.dark,
+    systemStatusBarContrastEnforced: false,
+    systemNavigationBarColor: kPaper,
+    systemNavigationBarIconBrightness: Brightness.dark,
+    systemNavigationBarContrastEnforced: false,
+  ));
   await AppSettings.instance.load();
   if (_demoMode) {
     // 演示包不弹配置页，直接用默认服务地址；连不上会显示离线缓存或错误提示。

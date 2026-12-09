@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Sift personalized feed"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Sift personalized feed"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Sift"
+    }
+  ]
+}

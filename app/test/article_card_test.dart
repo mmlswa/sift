@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sift/models/digest_item.dart';
+import 'package:sift/services/feed_layout.dart';
 import 'package:sift/services/settings.dart';
 import 'package:sift/widgets/article_card.dart';
 
@@ -38,7 +39,7 @@ Future<void> pumpCard(
   required double height,
   required double scale,
   required DigestItem data,
-  bool compact = false,
+  FeedCardVariant variant = FeedCardVariant.standard,
 }) async {
   await tester.binding.setSurfaceSize(Size(width, height));
   AppSettings.instance.debugSetTextScale(scale);
@@ -48,7 +49,7 @@ Future<void> pumpCard(
         body: SizedBox(
           width: width,
           height: height,
-          child: ArticleCard(item: data, compact: compact),
+          child: ArticleCard(item: data, variant: variant),
         ),
       ),
     ),
@@ -77,14 +78,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('fits a two-card compact page at large type', (tester) async {
+  testWidgets('fits a brief card at large type', (tester) async {
     await pumpCard(
       tester,
       width: 320,
       height: 400,
       scale: 1.15,
       data: item(title: '很长' * 30, summary: '摘要' * 40),
-      compact: true,
+      variant: FeedCardVariant.brief,
     );
     expect(find.byType(ArticleCard), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -101,10 +102,26 @@ void main() {
         summary: '图片应该完整显示，标题和摘要仍然能读完。',
         image: 'assets/demo/img/n1.jpg',
       ),
+      variant: FeedCardVariant.lead,
     );
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(ArticleCard), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('drops hashtags and recommendation reason from the feed card',
+      (tester) async {
+    await pumpCard(
+      tester,
+      width: 360,
+      height: 800,
+      scale: 1.0,
+      data: item(title: '首页降噪测试'),
+      variant: FeedCardVariant.standard,
+    );
+    expect(find.textContaining('你最近常看'), findsNothing);
+    expect(find.textContaining('# 测试'), findsNothing);
+    expect(find.textContaining('# 卡片'), findsNothing);
   });
 
   testWidgets('switches between model summary and source summary',

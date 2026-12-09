@@ -1,4 +1,4 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../models/digest_item.dart';
@@ -228,7 +228,7 @@ class _Thumb extends StatelessWidget {
       imageUrl: url,
       fit: BoxFit.cover,
       placeholder: (_, __) => Container(color: const Color(0xFFF0F0F2)),
-      errorWidget: (_, __, ___) => Container(color: const Color(0xFFF0F0F2)),
+      errorBuilder: (_, __, ___) => Container(color: const Color(0xFFF0F0F2)),
     );
   }
 }

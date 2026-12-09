@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../models/digest_item.dart';
+import '../services/feed_layout.dart';
 import '../services/explore.dart';
 import '../services/local_feed.dart';
 import '../services/library_store.dart';
@@ -15,10 +16,12 @@ import '../widgets/swipe_card.dart';
 import 'reading_screen.dart';
 import 'settings_screen.dart';
 
-/// 唯一主界面：顶部两个栏目，一屏一条或两条，上滑下一屏。
+/// 首页：连续纵向信息流。
 ///
-/// 推荐是画像排序后的内容，探索是同一内容池里换一批；两栏各自向后端取缓存、
-/// 各自落盘。快滑到底时后台补一批，不让人停在"没有更多了"。
+/// 0.8 起不再用整屏 PageView。卡片高度由内容决定，一屏通常看到 2–4 条：
+/// 一张封面、若干标准卡、两条快讯。推荐是画像排序后的内容，探索是同一
+/// 内容池里换一批；两栏各自向后端取缓存、各自落盘。滑到接近底部时后台
+/// 补一批，不让人停在“没有更多了”。
 class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key});
 
@@ -30,15 +33,11 @@ class _FeedScreenState extends State<FeedScreen> {
   /// 离线演示：内容全部来自 assets，不连后端、不调模型。
   static const _localMode = bool.fromEnvironment('SIFT_LOCAL');
 
-  final _recController = PageController();
-  final _expController = PageController();
+  final _recScroll = ScrollController();
+  final _expScroll = ScrollController();
   final _feed = ModelFeed();
 
   final Map<int, List<DigestItem>> _items = {0: const [], 1: const []};
-  final Map<int, List<List<DigestItem>>> _pages = {0: const [], 1: const []};
-  final Map<int, int> _index = {0: 0, 1: 0};
-  final Map<int, bool> _offlineTab = {0: false, 1: false};
-  final Map<int, bool> _localTab = {0: false, 1: false};
   final Map<String, String> _opinions = {};
   final Set<int> _loaded = {};
   final Set<int> _busy = {};
@@ -51,23 +50,28 @@ class _FeedScreenState extends State<FeedScreen> {
   bool _userMoved = false;
   FeedDoc? _pendingDoc;
   String? _error;
-  DateTime _pageEnteredAt = DateTime.now();
 
-  List<List<DigestItem>> get _currentPages => _pages[_tab] ?? const [];
+  List<DigestItem> get _currentItems => _items[_tab] ?? const [];
 
-  int get _currentIndex => _index[_tab] ?? 0;
+  bool get _hasAnyItems =>
+      (_items[0] ?? const <DigestItem>[]).isNotEmpty ||
+      (_items[1] ?? const <DigestItem>[]).isNotEmpty;
+
+  ScrollController _scrollFor(int tab) => tab == 0 ? _recScroll : _expScroll;
 
   @override
   void initState() {
     super.initState();
+    _recScroll.addListener(() => _onScroll(0));
+    _expScroll.addListener(() => _onScroll(1));
     _tab = AppSettings.instance.startTab;
     _boot();
   }
 
   @override
   void dispose() {
-    _recController.dispose();
-    _expController.dispose();
+    _recScroll.dispose();
+    _expScroll.dispose();
     super.dispose();
   }
 
@@ -114,7 +118,6 @@ class _FeedScreenState extends State<FeedScreen> {
   void _applyDoc(FeedDoc doc, {required bool reset}) {
     for (final tab in const [0, 1]) {
       final items = doc.forMode(_mode(tab));
-      _localTab[tab] = !doc.modelUsed;
       if (items.isEmpty) {
         _loaded.remove(tab);
         continue;
@@ -131,8 +134,8 @@ class _FeedScreenState extends State<FeedScreen> {
   /// 本地快速版上屏：先让用户有内容可读，模型精排完成后再就地替换。
   void _showLocalDoc(FeedDoc doc) {
     if (!mounted) return;
-    if (_userMoved && _currentPages.isNotEmpty) {
-      // 用户已经翻页或进入阅读，不把版面重置回第一页；等用户主动打开。
+    if (_userMoved && (_hasAnyItems || _currentItems.isNotEmpty)) {
+      // 用户已经阅读或滚动，不把版面重置回第一屏；等用户主动打开。
       setState(() => _pendingDoc = doc);
       return;
     }
@@ -147,7 +150,7 @@ class _FeedScreenState extends State<FeedScreen> {
     });
   }
 
-  /// 启动后阅读时静默刷新。用户已经翻页时不抢当前阅读位置，
+  /// 启动后阅读时静默刷新。用户已经滚动或阅读时不抢当前位置，
   /// 只挂一个“有新内容”提示，等用户主动切换。
   Future<void> _refreshInBackground() async {
     if (_localMode || _backgroundRefreshing) return;
@@ -178,6 +181,7 @@ class _FeedScreenState extends State<FeedScreen> {
     setState(() {
       _applyDoc(doc, reset: true);
       _pendingDoc = null;
+      _userMoved = false;
     });
     _toast('已更新内容');
   }
@@ -248,7 +252,7 @@ class _FeedScreenState extends State<FeedScreen> {
       if (!mounted) return;
       final message = e is FormatException ? e.message : '更新失败，已保留现有内容';
       if (!silent) _toast(message);
-      if (_currentPages.isEmpty) setState(() => _error = message);
+      if (_currentItems.isEmpty) setState(() => _error = message);
     } finally {
       _busy.remove(tab);
       if (mounted) setState(() {});
@@ -256,7 +260,7 @@ class _FeedScreenState extends State<FeedScreen> {
   }
 
   /// 合并进当前栏；append=false 时整批替换。reset=false 用于后台刷新，
-  /// 保留当前阅读页，不把用户从正在读的位置踢回第一页。
+  /// 保留当前滚动位置，不把用户从正在读的地方踢回顶部。
   void _apply(int tab, FeedBatch batch,
       {bool append = false, bool force = false, bool reset = true}) {
     final merged = <String, DigestItem>{};
@@ -270,19 +274,12 @@ class _FeedScreenState extends State<FeedScreen> {
     }
     final items = merged.values.toList();
     _items[tab] = items;
-    _pages[tab] = FeedBatch(items: items, pages: paginate(items)).pageItems;
-    _offlineTab[tab] = batch.cached;
-    if (!append && reset) {
-      _index[tab] = 0;
-      final controller = tab == 0 ? _recController : _expController;
-      if (controller.hasClients) controller.jumpToPage(0);
-    } else if (!append) {
-      final pages = _pages[tab] ?? const <List<DigestItem>>[];
-      final current = _index[tab] ?? 0;
-      if (pages.isNotEmpty && current >= pages.length) {
-        _index[tab] = pages.length - 1;
-      }
-    }
+    if (reset) _jumpToTop(tab);
+  }
+
+  void _jumpToTop(int tab) {
+    final controller = _scrollFor(tab);
+    if (controller.hasClients) controller.jumpTo(0);
   }
 
   void _toast(String text) {
@@ -353,13 +350,11 @@ class _FeedScreenState extends State<FeedScreen> {
     );
     if (action == null) return;
 
-    final dwell = DateTime.now().difference(_pageEnteredAt).inMilliseconds;
-    _feedback(item, action, dwellMs: dwell);
+    _feedback(item, action);
     if (mounted) {
       setState(() => _opinions[item.articleId] = action);
     }
     _toast(action == 'like' ? '记住了，会多推这类内容' : '记住了，会少推这类内容');
-    if (action == 'dislike') _nextPage();
   }
 
   /// 点卡片进入阅读页；原文链接放在阅读页底部，不再直接跳出应用。
@@ -384,30 +379,11 @@ class _FeedScreenState extends State<FeedScreen> {
     }
   }
 
-  PageController get _controller => _tab == 0 ? _recController : _expController;
-
-  void _nextPage() {
-    if (_currentIndex + 1 >= _currentPages.length) {
-      if (_localMode) {
-        _toast('这批就是全部演示内容，回到第一条');
-        _controller.jumpToPage(0);
-        return;
-      }
-      _maybePrefetch(_tab, force: true);
-      _toast(_moreBusy.contains(_tab) ? '正在补充后面的内容…' : '后面还有，正在补充');
-      return;
-    }
-    _controller.nextPage(
-        duration: const Duration(milliseconds: 320),
-        curve: Curves.easeOutCubic);
-  }
-
   void _switchTab(int index) {
     if (_tab == index) return;
     setState(() {
       _tab = index;
       _userMoved = true;
-      _pageEnteredAt = DateTime.now();
     });
     _ensure(index);
   }
@@ -419,7 +395,6 @@ class _FeedScreenState extends State<FeedScreen> {
   }
 
   /// 内容一次生成一批，但队列接近末尾时自动续抓一小批，追加到当前栏尾部。
-  /// 这样用户从首屏开始可以连续下滑，不需要停下来点右上角刷新。
   void _maybePrefetch(int tab, {bool force = false}) {
     if (_localMode ||
         _busy.contains(tab) ||
@@ -427,13 +402,22 @@ class _FeedScreenState extends State<FeedScreen> {
         _backgroundRefreshing) {
       return;
     }
-    final pages = _pages[tab] ?? const <List<DigestItem>>[];
-    if (pages.isEmpty) return;
-    final remaining = pages.length - ((_index[tab] ?? 0) + 1);
-    if (!force && remaining > 8) return;
+    final items = _items[tab] ?? const <DigestItem>[];
+    if (items.isEmpty) return;
+    final controller = _scrollFor(tab);
+    final remaining =
+        controller.hasClients ? controller.position.extentAfter : 0.0;
+    if (!force && remaining > 700) return;
     final after = _moreAfter[tab];
     if (after != null && DateTime.now().isBefore(after)) return;
     unawaited(_loadMore(tab));
+  }
+
+  void _onScroll(int tab) {
+    final controller = _scrollFor(tab);
+    if (!controller.hasClients) return;
+    if (controller.offset > 8) _userMoved = true;
+    if (controller.position.extentAfter < 700) _maybePrefetch(tab);
   }
 
   Future<void> _loadMore(int tab) async {
@@ -455,12 +439,11 @@ class _FeedScreenState extends State<FeedScreen> {
       final fresh =
           incoming.where((item) => !existing.contains(item.articleId)).toList();
       if (fresh.isEmpty) {
-        // 连续两轮都撞到已有内容时先停一会儿，避免每翻一页都打模型。
+        // 连续两轮都撞到已有内容时先停一会儿，避免每滑一段都打模型。
         _moreAfter[tab] = DateTime.now().add(const Duration(seconds: 20));
         return;
       }
       setState(() {
-        _localTab[tab] = !doc.modelUsed;
         _apply(
           tab,
           FeedBatch(items: fresh, pages: const [], cached: false),
@@ -495,7 +478,7 @@ class _FeedScreenState extends State<FeedScreen> {
       );
     }
 
-    if (_currentPages.isEmpty) {
+    if (_currentItems.isEmpty) {
       return Column(
         children: [
           _Header(
@@ -536,8 +519,8 @@ class _FeedScreenState extends State<FeedScreen> {
             index: _tab,
             sizing: StackFit.expand,
             children: [
-              _buildFeed(0, _recController),
-              _buildFeed(1, _expController),
+              _buildFeed(0),
+              _buildFeed(1),
             ],
           ),
         ),
@@ -545,9 +528,9 @@ class _FeedScreenState extends State<FeedScreen> {
     );
   }
 
-  Widget _buildFeed(int tab, PageController controller) {
-    final pages = _pages[tab] ?? const <List<DigestItem>>[];
-    if (pages.isEmpty) {
+  Widget _buildFeed(int tab) {
+    final items = _items[tab] ?? const <DigestItem>[];
+    if (items.isEmpty) {
       return Center(
         child: _busy.contains(tab) || _moreBusy.contains(tab)
             ? const SizedBox(
@@ -557,53 +540,47 @@ class _FeedScreenState extends State<FeedScreen> {
             : Text('这一栏暂时没有内容', style: siftText(size: 14, color: kTertiary)),
       );
     }
-    final status = _offlineTab[tab] == true
-        ? const _OfflineBadge()
-        : _localTab[tab] == true
-            ? _LocalBadge(
-                preview: _busy.contains(tab) ||
-                    _moreBusy.contains(tab) ||
-                    _backgroundRefreshing,
-              )
-            : null;
+
+    final slots = FeedLayout.slots(items);
     return Stack(
       fit: StackFit.expand,
       children: [
-        Padding(
-          padding: EdgeInsets.only(top: status == null ? 0 : 24),
-          child: PageView.builder(
-            controller: controller,
-            scrollDirection: Axis.vertical,
-            itemCount: pages.length,
-            onPageChanged: (i) {
-              final previous = _pages[tab]![_index[tab] ?? 0];
-              final dwell =
-                  DateTime.now().difference(_pageEnteredAt).inMilliseconds;
-              if (i != (_index[tab] ?? 0)) _userMoved = true;
-              // 连续快滑是很强的"不感兴趣"信号，但只在很快时才记。
-              if (dwell < 1200 && previous.isNotEmpty) {
-                _feedback(previous.first, 'skip_fast', dwellMs: dwell);
-              }
-              setState(() {
-                _index[tab] = i;
-                _pageEnteredAt = DateTime.now();
-              });
-              _maybePrefetch(tab);
+        RefreshIndicator(
+          color: kInk,
+          backgroundColor: kPaper,
+          onRefresh: () => _refresh(tab),
+          child: ListView.builder(
+            controller: _scrollFor(tab),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
+            itemCount: slots.length,
+            itemBuilder: (context, index) {
+              final slot = slots[index];
+              final isLast = index == slots.length - 1;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildSlot(tab, slot),
+                  if (!isLast)
+                    Container(
+                      height: 1,
+                      color: kHairline.withValues(alpha: 0.7),
+                    ),
+                ],
+              );
             },
-            itemBuilder: (context, i) => _buildPage(tab, i),
           ),
         ),
         if (_pendingDoc != null)
           Positioned(
             top: 8,
-            right: 16,
+            right: 20,
             child: _UpdatePill(onTap: _applyPending),
           ),
-        if (status != null) Positioned(top: 4, left: 20, child: status),
         if (_error != null && tab == _tab)
           Positioned(
-            left: 16,
-            right: 16,
+            left: 20,
+            right: 20,
             bottom: 16,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -633,53 +610,45 @@ class _FeedScreenState extends State<FeedScreen> {
     );
   }
 
-  /// 一屏可能有 1 条（整屏）或 2 条（两条紧凑内容）。
-  /// 整屏包一层跟手滑动；双条页按整页滑，动作作用于这一屏的第一条。
-  Widget _buildPage(int tab, int pageIndex) {
-    final pages = _pages[tab] ?? const <List<DigestItem>>[];
-    final items = pages[pageIndex];
-    final primary = items.first;
+  Widget _buildSlot(int tab, FeedSlot slot) {
+    if (slot.isPair) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: _buildCard(tab, slot.items[0], FeedCardVariant.brief)),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.only(left: 14),
+              decoration: const BoxDecoration(
+                border: Border(left: BorderSide(color: kHairline)),
+              ),
+              child:
+                  _buildCard(tab, slot.items[1], FeedCardVariant.brief),
+            ),
+          ),
+        ],
+      );
+    }
+    return _buildCard(tab, slot.primary, slot.variant);
+  }
 
-    final Widget content = items.length == 1
-        ? ArticleCard(
-            item: primary,
-            compact: false,
-            explore: tab == 1,
-            saved: LibraryStore.instance.isSaved(primary.articleId),
-            readLater: LibraryStore.instance.isLater(primary.articleId),
-            opinion: _opinions[primary.articleId],
-            onTap: () => _open(primary),
-            onSave: () => _save(primary),
-            onLater: () => _readLater(primary),
-          )
-        : Column(
-            children: [
-              for (var i = 0; i < items.length; i++)
-                Expanded(
-                  child: ArticleCard(
-                    item: items[i],
-                    compact: true,
-                    explore: tab == 1,
-                    saved: LibraryStore.instance.isSaved(items[i].articleId),
-                    readLater:
-                        LibraryStore.instance.isLater(items[i].articleId),
-                    opinion: _opinions[items[i].articleId],
-                    onTap: () => _open(items[i]),
-                    onSave: () => _save(items[i]),
-                    onLater: () => _readLater(items[i]),
-                  ),
-                ),
-            ],
-          );
-
+  Widget _buildCard(int tab, DigestItem item, FeedCardVariant variant) {
     return SwipeablePage(
-      key: ValueKey('$tab-$pageIndex-${primary.articleId}'),
-      onSave: () => _save(primary),
-      onLater: () => _readLater(primary),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onLongPress: () => _showFeedbackSheet(primary),
-        child: content,
+      key: ValueKey('$tab-${item.articleId}-swipe'),
+      onSave: () => _save(item),
+      onLater: () => _readLater(item),
+      child: ArticleCard(
+        item: item,
+        variant: variant,
+        explore: tab == 1,
+        saved: LibraryStore.instance.isSaved(item.articleId),
+        readLater: LibraryStore.instance.isLater(item.articleId),
+        opinion: _opinions[item.articleId],
+        onTap: () => _open(item),
+        onLongPress: () => _showFeedbackSheet(item),
+        onSave: () => _save(item),
+        onLater: () => _readLater(item),
       ),
     );
   }
@@ -702,18 +671,24 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 2, 10, 4),
+    return Container(
+      height: 56,
+      padding: const EdgeInsets.fromLTRB(20, 0, 8, 0),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: kHairline.withValues(alpha: 0.6)),
+        ),
+      ),
       child: Row(
         children: [
           Text(
             'Sift',
             style: siftText(
-                size: 22, weight: FontWeight.w800, spacing: -0.8, height: 1.15),
+                size: 24, weight: FontWeight.w800, spacing: -1.1, height: 1.1),
           ),
-          const SizedBox(width: 24),
+          const SizedBox(width: 22),
           _TabLabel(text: '推荐', active: tab == 0, onTap: () => onTab(0)),
-          const SizedBox(width: 20),
+          const SizedBox(width: 18),
           _TabLabel(text: '探索', active: tab == 1, onTap: () => onTab(1)),
           const Spacer(),
           IconButton(
@@ -722,8 +697,11 @@ class _Header extends StatelessWidget {
                 ? const SizedBox(
                     width: 16,
                     height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.refresh, size: 20, color: kSecondary),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: kSecondary,
+                    ))
+                : const Icon(Icons.refresh, size: 19, color: kSecondary),
             splashRadius: 20,
             tooltip: '补充内容',
           ),
@@ -754,7 +732,9 @@ class _TabLabel extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.only(bottom: 7),
+        height: 56,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.only(top: 3),
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
@@ -766,7 +746,7 @@ class _TabLabel extends StatelessWidget {
         child: Text(
           text,
           style: siftText(
-            size: 16.5,
+            size: 18,
             weight: active ? FontWeight.w700 : FontWeight.w400,
             spacing: -0.2,
             color: active ? kInk : kTertiary,
@@ -774,42 +754,6 @@ class _TabLabel extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _OfflineBadge extends StatelessWidget {
-  const _OfflineBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF1F1EE),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text('离线内容',
-          style: siftText(size: 11, color: kSecondary, height: 1.2)),
-    );
-  }
-}
-
-class _LocalBadge extends StatelessWidget {
-  const _LocalBadge({this.preview = false});
-
-  final bool preview;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF1F1EE),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(preview ? '本地先读' : '本地筛选',
-          style: siftText(size: 11, color: kSecondary, height: 1.2)),
     );
   }
 }
@@ -850,7 +794,7 @@ class _LoadingFeed extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
       children: [
         Text(
           '正在取内容',
@@ -863,11 +807,11 @@ class _LoadingFeed extends StatelessWidget {
           style: siftText(size: 13, color: kTertiary, height: 1.4),
         ),
         const SizedBox(height: 20),
-        const _SkeletonCard(height: 250, wide: true),
-        const SizedBox(height: 14),
-        const _SkeletonCard(height: 148),
-        const SizedBox(height: 14),
-        const _SkeletonCard(height: 148),
+        const _SkeletonCard(height: 270, wide: true),
+        const SizedBox(height: 18),
+        const _SkeletonCard(height: 150),
+        const SizedBox(height: 18),
+        const _SkeletonCard(height: 116),
       ],
     );
   }
@@ -883,11 +827,12 @@ class _SkeletonCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: height,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: kHairline.withValues(alpha: 0.55)),
+        border: Border(
+          top: BorderSide(color: kHairline.withValues(alpha: 0.6)),
+          bottom: BorderSide(color: kHairline.withValues(alpha: 0.6)),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -906,7 +851,7 @@ class _SkeletonCard extends StatelessWidget {
               child: Container(
                 decoration: BoxDecoration(
                   color: const Color(0xFFF0F0F2),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
             ),

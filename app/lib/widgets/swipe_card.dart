@@ -145,7 +145,10 @@ class _SwipeablePageState extends State<SwipeablePage>
                 angle: _dx / width * 0.05,
                 child: Transform.scale(
                   scale: 1 - progress * 0.03,
-                  child: SizedBox.expand(child: widget.child),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: widget.child,
+                  ),
                 ),
               ),
             ),

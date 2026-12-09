@@ -1,30 +1,32 @@
-import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../models/digest_item.dart';
 import '../services/article_layout.dart';
+import '../services/feed_layout.dart';
 import '../services/settings.dart';
 import '../theme.dart';
 
-/// 一条内容卡片。
+/// 首页的一条内容卡片。
 ///
-/// 版式借了杂志内页的骨架：顶部一条很细的来源/时间，正文先标题后摘要，
-/// 推荐理由单独一行，底部才是关键词和操作。
+/// 0.8 起卡片高度由内容决定，不再撑满整屏。三种版式：
+/// - lead：每 6–8 条一张，16:9 封面 + 26 号标题；
+/// - standard：默认图文卡，正文 + 96 侧图；
+/// - brief：无图/弱图快讯，两条可以并排。
 ///
-/// 图片不是固定一个宽高比塞进去：正常图按原始比例给高度，低清图缩小成
-/// 侧边缩略图，极端长图在首页只展示上半部分；双条页则统一用侧图，
-/// 把正文留出来。阅读页仍会完整显示图片。
+/// 首页不再展示关键词 hashtag 和推荐理由；它们留在阅读页，避免把
+/// 一张卡片切成四五段。图片规则继续由 ArticleImageLayout 决定。
 class ArticleCard extends StatefulWidget {
   const ArticleCard({
     super.key,
     required this.item,
     this.onTap,
+    this.onLongPress,
     this.onSave,
     this.onLater,
-    this.compact = false,
+    this.variant = FeedCardVariant.standard,
     this.saved = false,
     this.readLater = false,
     this.opinion,
@@ -33,9 +35,10 @@ class ArticleCard extends StatefulWidget {
 
   final DigestItem item;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final VoidCallback? onSave;
   final VoidCallback? onLater;
-  final bool compact;
+  final FeedCardVariant variant;
   final bool saved;
   final bool readLater;
 
@@ -57,12 +60,12 @@ class _ArticleCardState extends State<ArticleCard> {
   ImageStreamListener? _imageListener;
 
   DigestItem get item => widget.item;
-  bool get compact => widget.compact;
   bool get saved => widget.saved;
   bool get readLater => widget.readLater;
   String? get opinion => widget.opinion;
   bool get explore => widget.explore;
   VoidCallback? get onTap => widget.onTap;
+  VoidCallback? get onLongPress => widget.onLongPress;
   VoidCallback? get onSave => widget.onSave;
   VoidCallback? get onLater => widget.onLater;
 
@@ -71,6 +74,10 @@ class _ArticleCardState extends State<ArticleCard> {
 
   int get _imageHeight =>
       _actualImageHeight > 0 ? _actualImageHeight : item.imageHeight;
+
+  /// 大图/侧图失败时直接收缩成快讯，避免留下一个大灰块。
+  FeedCardVariant get _effectiveVariant =>
+      _imageFailed ? FeedCardVariant.brief : widget.variant;
 
   @override
   void initState() {
@@ -105,8 +112,8 @@ class _ArticleCardState extends State<ArticleCard> {
     super.dispose();
   }
 
-  /// RSS 没写图片尺寸时，用真实解码后的宽高补一次；低清图会在首帧后
-  /// 自动缩成侧图，极端长图会自动改成只展示上半部分。
+  /// RSS 没写图片尺寸时，用真实解码后的宽高补一次；低清图会缩成侧图，
+  /// 极端长图会走 ArticleImageLayout.long 的展示规则。
   void _watchImageSize() {
     final oldStream = _imageStream;
     final oldListener = _imageListener;
@@ -145,34 +152,21 @@ class _ArticleCardState extends State<ArticleCard> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        // 矮屏或大字号下，整屏卡改为半屏的紧凑骨架，优先保证标题、
-        // 摘要和操作不被裁切；普通手机仍保留完整的大图版式。
-        final useCompact = compact ||
-            constraints.maxHeight < 620 ||
-            (siftScale > 1.12 && constraints.maxHeight < 720);
-        final mode = _imageFailed
-            ? ArticleImageMode.none
-            : ArticleImageLayout.modeFor(
-                item,
-                compact: useCompact,
-                width: _imageWidth,
-                height: _imageHeight,
-              );
+        final width = constraints.maxWidth.isFinite ? constraints.maxWidth : 350.0;
+        final child = switch (_effectiveVariant) {
+          FeedCardVariant.lead => _buildLead(width),
+          FeedCardVariant.standard => _buildStandard(),
+          FeedCardVariant.brief => _buildBrief(),
+        };
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          child: SizedBox.expand(
-            child: useCompact
-                ? _buildSide(compact: true, mode: mode)
-                : _buildFull(constraints, mode),
-          ),
+          onLongPress: onLongPress,
+          child: child,
         );
       },
     );
   }
-
-  List<String> get _keywords =>
-      item.keywords.where((e) => e.trim().isNotEmpty).toList();
 
   String get _category {
     final value = item.category.trim();
@@ -211,7 +205,7 @@ class _ArticleCardState extends State<ArticleCard> {
             style: siftText(
               size: 9.5,
               weight: FontWeight.w600,
-              spacing: 1.4,
+              spacing: 1.2,
               height: 1.1,
               color: kTertiary,
             ),
@@ -224,7 +218,7 @@ class _ArticleCardState extends State<ArticleCard> {
           style: siftText(
             size: 9.5,
             weight: FontWeight.w700,
-            spacing: 1.6,
+            spacing: 1.4,
             height: 1.1,
             color: kInk,
           ),
@@ -237,7 +231,7 @@ class _ArticleCardState extends State<ArticleCard> {
             overflow: TextOverflow.ellipsis,
             style: siftText(
               size: 10.5,
-              spacing: 0.2,
+              spacing: 0.1,
               height: 1.1,
               color: kSecondary,
             ),
@@ -247,6 +241,7 @@ class _ArticleCardState extends State<ArticleCard> {
           const _Dot(),
           Text(
             time,
+            maxLines: 1,
             style: siftText(size: 10.5, height: 1.1, color: kTertiary),
           ),
         ],
@@ -254,38 +249,38 @@ class _ArticleCardState extends State<ArticleCard> {
     );
   }
 
-  Widget _reasonLine({int maxLines = 2}) {
-    final reason = item.recommendationReason.trim();
-    if (reason.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 3,
-            height: 3,
-            margin: const EdgeInsets.only(top: 6),
-            decoration: const BoxDecoration(
-              color: kTertiary,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Text(
-              reason,
-              maxLines: maxLines,
-              overflow: TextOverflow.ellipsis,
-              style: siftText(
-                size: 11.5,
-                height: 1.5,
-                color: kTertiary,
-              ),
-            ),
-          ),
-        ],
+  Widget _title({
+    required double size,
+    required int maxLines,
+    double height = 1.25,
+  }) {
+    return Text(
+      item.personalizedTitle.isEmpty ? item.title : item.personalizedTitle,
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      style: siftText(
+        size: size,
+        damp: 0.5,
+        height: height,
+        spacing: size >= 24 ? -0.8 : -0.45,
+        weight: FontWeight.w700,
+        color: kInk,
       ),
+    );
+  }
+
+  Widget _summary({
+    required double size,
+    required int maxLines,
+    double height = 1.6,
+  }) {
+    final text = _displaySummary;
+    if (text.isEmpty) return const SizedBox.shrink();
+    return Text(
+      text,
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      style: siftText(size: size, height: height, color: kSecondary),
     );
   }
 
@@ -307,28 +302,15 @@ class _ArticleCardState extends State<ArticleCard> {
   }
 
   Widget _footer() {
-    final tags = _keywords.take(3).map((e) => '# $e').join('   ');
     return Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.only(top: 2),
       child: Row(
         children: [
-          Expanded(
-            child: Text(
-              tags.isEmpty ? '# 新鲜事' : tags,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: siftText(
-                size: 10.5,
-                height: 1.2,
-                spacing: 0.1,
-                color: kTertiary,
-              ),
-            ),
-          ),
           if (opinion == 'like')
             const _StateMark('已赞', Icons.thumb_up_outlined),
           if (opinion == 'dislike')
             const _StateMark('少推', Icons.thumb_down_outlined),
+          const Spacer(),
           _cardAction(
             icon: saved ? Icons.bookmark : Icons.bookmark_border,
             tooltip: saved ? '已收藏' : '收藏',
@@ -346,133 +328,99 @@ class _ArticleCardState extends State<ArticleCard> {
     );
   }
 
-  Widget _title({required double size, required int maxLines}) {
-    return Text(
-      item.personalizedTitle.isEmpty ? item.title : item.personalizedTitle,
-      maxLines: maxLines,
-      overflow: TextOverflow.ellipsis,
-      style: siftText(
-        size: size,
-        damp: 0.5,
-        height: 1.2,
-        spacing: -0.6,
-        weight: FontWeight.w700,
-        color: kInk,
-      ),
-    );
-  }
+  Widget _buildLead(double width) {
+    final aspect = item.imageAspect;
+    final natural = aspect == null || aspect <= 0 ? width * 9 / 16 : width / aspect;
+    final imageHeight = natural.clamp(168.0, 210.0).toDouble();
 
-  Widget _buildFull(BoxConstraints constraints, ArticleImageMode mode) {
-    if (mode == ArticleImageMode.none) return _buildTextFull();
-    if (mode == ArticleImageMode.side) {
-      return _buildSide(compact: false, mode: mode);
-    }
-    return _buildTopFull(constraints, mode);
-  }
-
-  /// 无图整屏：内容在页面可用高度里居中，避免短内容堆在顶部、下面空一大片。
-  Widget _buildTextFull() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 14, 24, 12),
+      padding: const EdgeInsets.only(top: 14, bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _metaRow(),
-          const SizedBox(height: 8),
-          Container(height: 1, color: kHairline),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 18),
-                      _title(size: 30, maxLines: 3),
-                      const SizedBox(height: 10),
-                      Container(width: 26, height: 2, color: kInk),
-                      const SizedBox(height: 12),
-                      Text(
-                        _displaySummary,
-                        maxLines: 7,
-                        overflow: TextOverflow.ellipsis,
-                        style: siftText(
-                          size: 15.5,
-                          height: 1.7,
-                          color: kSecondary,
-                        ),
-                      ),
-                      _reasonLine(maxLines: 1),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          _footer(),
-        ],
-      ),
-    );
-  }
-
-  /// 正常横图/方图：按图片比例算高度，而不是把剩余空间全给图片。
-  Widget _buildTopFull(BoxConstraints constraints, ArticleImageMode mode) {
-    final imageHeight = _heroHeight(constraints, mode);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _metaRow(),
-          const SizedBox(height: 8),
-          Container(height: 1, color: kHairline),
           const SizedBox(height: 12),
           SizedBox(
-            key: ValueKey('article-image-${mode.name}'),
+            key: const ValueKey('article-image-lead'),
+            width: width,
             height: imageHeight,
-            width: double.infinity,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(16),
               child: _Cover(
                 url: item.imageUrl,
-                width: double.infinity,
-                crop: mode == ArticleImageMode.long,
+                width: width,
                 onError: _markImageFailed,
               ),
             ),
           ),
-          const SizedBox(height: 14),
-          Expanded(
-            child: SingleChildScrollView(
-              physics: const NeverScrollableScrollPhysics(),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.start,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _title(
-                    size: mode == ArticleImageMode.long ? 27 : 30,
-                    maxLines: 3,
-                  ),
-                  const SizedBox(height: 8),
-                  Container(width: 26, height: 2, color: kInk),
-                  const SizedBox(height: 10),
-                  Text(
-                    _displaySummary,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                    style: siftText(
-                      size: 15.5,
-                      height: 1.7,
-                      color: kSecondary,
+          const SizedBox(height: 12),
+          _title(size: 26, maxLines: 3, height: 1.28),
+          const SizedBox(height: 7),
+          _summary(size: 14, maxLines: 2, height: 1.6),
+          _footer(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStandard() {
+    final showImage = !_imageFailed && item.hasImage;
+    final mode = showImage
+        ? ArticleImageLayout.modeFor(
+            item,
+            compact: true,
+            width: _imageWidth,
+            height: _imageHeight,
+          )
+        : ArticleImageMode.none;
+    final thumb = mode == ArticleImageMode.none
+        ? null
+        : ArticleImageLayout.thumbSize(
+            item,
+            compact: true,
+            width: _imageWidth,
+            height: _imageHeight,
+          );
+
+    final copy = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _title(size: 21, maxLines: 3, height: 1.3),
+        const SizedBox(height: 6),
+        _summary(size: 13.5, maxLines: 2, height: 1.55),
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _metaRow(),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: copy),
+              if (thumb != null) ...[
+                const SizedBox(width: 14),
+                SizedBox(
+                  key: const ValueKey('article-image-standard'),
+                  width: thumb.width,
+                  height: thumb.height,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: _Cover(
+                      url: item.imageUrl,
+                      width: thumb.width,
+                      compact: true,
+                      onError: _markImageFailed,
                     ),
                   ),
-                  _reasonLine(),
-                ],
-              ),
-            ),
+                ),
+              ],
+            ],
           ),
           _footer(),
         ],
@@ -480,97 +428,23 @@ class _ArticleCardState extends State<ArticleCard> {
     );
   }
 
-  double _heroHeight(BoxConstraints constraints, ArticleImageMode mode) {
-    final contentWidth = math.max(0.0, constraints.maxWidth - 48);
-    final cardCap =
-        constraints.maxHeight * (mode == ArticleImageMode.long ? 0.40 : 0.46);
-    final textReserve = math.max(0.0, constraints.maxHeight - 300);
-    final cap = math.min(cardCap, textReserve).clamp(120.0, 440.0).toDouble();
-    if (mode == ArticleImageMode.long) {
-      return math.min(cap, math.max(120.0, constraints.maxHeight * 0.34));
-    }
-    final aspect = item.imageAspect;
-    if (aspect == null || aspect <= 0) return math.min(210.0, cap);
-    final natural = contentWidth / aspect;
-    final floor = math.min(96.0, cap);
-    return natural.clamp(floor, cap).toDouble();
-  }
-
-  /// 侧图版：低清图、双条页和矮屏共用，图片只占一小块，正文优先。
-  Widget _buildSide({
-    required bool compact,
-    required ArticleImageMode mode,
-  }) {
-    final hasImage = mode != ArticleImageMode.none;
-    // 双条页的半屏卡有更多垂直空间，正常字号下可以把标题和摘要放大，
-    // 避免一页只有两三条短句、下面留出一大片白。大字号仍用紧凑值。
-    final roomy = compact && siftScale <= 1.12;
-    final titleSize = compact ? (roomy ? 24.0 : 20.0) : 26.0;
-    final titleLines = compact ? (roomy ? 3 : 2) : 3;
-    final summarySize = compact ? (roomy ? 15.5 : 14.0) : 15.0;
-    final summaryLines = compact ? (roomy ? 4 : 3) : 5;
-    final thumb = ArticleImageLayout.thumbSize(
-      item,
-      compact: compact,
-      width: _imageWidth,
-      height: _imageHeight,
-    );
-    final body = Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _title(size: titleSize, maxLines: titleLines),
-        const SizedBox(height: 6),
-        Text(
-          _displaySummary,
-          maxLines: summaryLines,
-          overflow: TextOverflow.ellipsis,
-          style: siftText(
-            size: summarySize,
-            height: 1.6,
-            color: kSecondary,
-          ),
+  Widget _buildBrief() {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 176),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _metaRow(),
+            const SizedBox(height: 8),
+            _title(size: 16.5, maxLines: 3, height: 1.4),
+            const SizedBox(height: 6),
+            _summary(size: 13, maxLines: 2, height: 1.55),
+            _footer(),
+          ],
         ),
-        const SizedBox(height: 6),
-        _footer(),
-      ],
-    );
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(24, compact ? 8 : 14, 24, compact ? 8 : 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _metaRow(),
-          const SizedBox(height: 6),
-          Container(height: 1, color: kHairline),
-          const SizedBox(height: 7),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(child: body),
-                if (hasImage) ...[
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    key: const ValueKey('article-image-side'),
-                    width: thumb.width,
-                    height: thumb.height,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: _Cover(
-                        url: item.imageUrl,
-                        width: double.infinity,
-                        compact: true,
-                        onError: _markImageFailed,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -618,20 +492,18 @@ class _StateMark extends StatelessWidget {
 /// 配图：本地演示用 asset，线上内容用缓存网络图。
 ///
 /// 普通图用 `contain` 完整显示，背后铺同一张图的模糊放大版；
-/// 只有极端长图（crop=true）才只展示上半部分，给首页留出阅读空间。
+/// 不做裁切，信息图和极端长图也不会丢关键区域。
 class _Cover extends StatelessWidget {
   const _Cover({
     required this.url,
     this.width,
     this.compact = false,
-    this.crop = false,
     this.onError,
   });
 
   final String url;
   final double? width;
   final bool compact;
-  final bool crop;
   final VoidCallback? onError;
 
   ImageProvider get _provider => url.startsWith('assets/')
@@ -640,7 +512,7 @@ class _Cover extends StatelessWidget {
 
   Widget _placeholder() => Container(
         width: width,
-        color: const Color(0xFFF0F0F2),
+        color: kPaper,
       );
 
   void _notifyError() {
@@ -675,7 +547,7 @@ class _Cover extends StatelessWidget {
     final provider = _provider;
     if (compact) {
       return ColoredBox(
-        color: const Color(0xFFF0F0F2),
+        color: kPaper,
         child: _image(provider, BoxFit.contain, fill: true),
       );
     }
@@ -692,39 +564,18 @@ class _Cover extends StatelessWidget {
             colorBlendMode: BlendMode.darken,
             errorBuilder: (_, __, ___) {
               _notifyError();
-              return const ColoredBox(color: Color(0xFFE8E8EA));
+              return const ColoredBox(color: kPaper);
             },
           ),
         ),
         Center(
           child: _image(
             provider,
-            crop ? BoxFit.cover : BoxFit.contain,
-            alignment: crop ? Alignment.topCenter : Alignment.center,
+            BoxFit.contain,
+            alignment: Alignment.center,
             fill: true,
           ),
         ),
-        if (crop)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: 42,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Colors.black.withValues(alpha: 0.18),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
       ],
     );
   }
