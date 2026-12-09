@@ -23,11 +23,12 @@
 <p align="center">
   <a href="https://github.com/mmlswa/sift/releases/tag/ohos-0.8.3">下载 HarmonyOS HAP</a> ·
   <a href="docs/ohos-plugin-audit.md">鸿蒙插件审计</a> ·
+  <a href="docs/ohos-runtime-verification.md">鸿蒙运行验证</a> ·
   <a href="RELEASE-0.8.3.md">0.8.3 更新</a> ·
   <a href="RELEASE-0.8.3-ohos.md">鸿蒙构建说明</a>
 </p>
 
-> 当前分支：`ohos/flutter-3.44`。Android 0.8.3 已使用 upload key 签名；HarmonyOS 已升级到 0.8.3，提供 x64 / arm64 未签名 HAP，Asset Store Kit 加密保存模型 Key，正式 `.app` 仍需华为发布证书。
+> 当前分支：`ohos/flutter-3.44`。Android 0.8.3 已使用 upload key 签名；HarmonyOS 已升级到 0.8.3，提供 x64 / arm64 未签名 HAP，Asset Store Kit 加密保存模型 Key 已在 x64 模拟器跑通保存/重启读取/清除，正式 `.app` 仍需华为发布证书。
 
 ## 界面
 
@@ -125,7 +126,7 @@ HarmonyOS 在独立分支 `ohos/flutter-3.44` 上推进，锁定 **Flutter-OH 3.
 | Key 存储 | `flutter_secure_storage 9.2.4` | Asset Store Kit（`SiftSecureStore.ets`） |
 | 外部浏览器 | `url_launcher 6.3.3` | `url_launcher_harmonyos 6.3.3` |
 
-`flutter_secure_storage` 的 OHOS 端没有兼容 Dart 3.12 的实现，0.8.3 改为在 `EntryAbility` 注册 `com.sift.sift/secure_store` 通道，由 ArkTS 调用 **Asset Store Kit** 加密保存模型配置；旧版本 `key_store.json` 会在首次读取时迁移并删除。
+`flutter_secure_storage` 的 OHOS 端没有兼容 Dart 3.12 的实现，0.8.3 改为在 `EntryAbility` 注册 `com.sift.sift/secure_store` 通道，由 ArkTS 调用 **Asset Store Kit** 加密保存模型配置；旧版本 `key_store.json` 会在首次读取时迁移并删除。x64 模拟器已验证保存、强制停止后读取、清空 Key 三条路径，详见 [运行验证](docs/ohos-runtime-verification.md)。
 
 ### 构建 HarmonyOS
 

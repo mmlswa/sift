@@ -13,7 +13,7 @@
 | Android 网络 / 隐私 | ✅ | HTTPS-only、network security config、首启隐私弹窗、可跳过 Key |
 | Android 品牌资源 | ✅ | 自适应图标、512 图标、启动图沿用纸色 |
 | HarmonyOS 功能 | ✅ | 首页、阅读、设置、外链已在 x64 模拟器验证 |
-| HarmonyOS 安全存储 | 🟡 | Asset Store Kit 已接入，编译通过；待真机/模拟器运行验证 |
+| HarmonyOS 安全存储 | ✅ | Asset Store Kit 已在 x64 模拟器跑通保存 / 重启读取 / 清除；无明文 key_store.json |
 | HarmonyOS 商店包 | 🟡 | x64 / arm64 unsigned HAP 可出；签名 `.app` 仍缺华为证书 |
 | 合规材料 | ❌ | 隐私政策/用户协议草案已写；备案、软著、新闻/AI 资质未办 |
 | 商店账号 / 素材 | ❌ | 开发者账号、截图、介绍、分类、客服未准备 |
@@ -36,7 +36,7 @@
 - [x] **B5 品牌资源**：自适应图标 + 各密度 legacy 图标 + `dist/Sift-icon-512.png`。
 - [x] **B7 首次启动**：新增“先不配置，用本地排序进入”；空 Key 也能进入首页。
 - [x] **B8 清理遗留**：删除 `api_client.dart`、`embedded_config.dart`；移除 `api.sift.app` 默认地址。
-- [x] **A13 首启隐私弹窗**：代码已落地，待真机走查。
+- [x] **A13 首启隐私弹窗**：代码已落地；x64 模拟器已走查，Android 真机待回归。
 - [x] **A15 AI 摘要标识**：卡片显示“AI 摘要”，设置可切回源站摘要。
 - [x] **D3 Key 方案**：确定 BYOK + 本地模式。
 - [x] **D4 版本号**：`0.8.3+23`，Android/OHOS 统一。
@@ -96,7 +96,7 @@
 
 - [ ] **B6 目标 API / 64 位**：当前 targetSdk `36`、universal APK 含 `arm64-v8a` / `armeabi-v7a` / `x86_64`；按各商店 2026 年要求复核。
 - [ ] **B9 回归测试**：Android 7/10/13/15/16，华为/小米/OPPO/vivo/荣耀各一台；覆盖首启、拒绝隐私、跳过 Key、刷新、阅读、外链、收藏、离线、弱网、Key 失效。
-- [ ] **B10 构建验收**：`flutter analyze`、`flutter test`、`flutter build apk --release`；`apksigner verify --print-certs` 必须是 upload key；`aapt dump badging` 核对包名/版本/targetSdk。
+- [x] **B10 构建验收**：`flutter analyze`、`flutter test`、`flutter build apk --release`；`apksigner verify --print-certs` 必须是 upload key；`aapt dump badging` 核对包名/版本/targetSdk。已完成，见 `app/RELEASE-0.8.3.md`。
 - [ ] **B11 商店素材**：图标 512、截图（真实界面、无三方水印）、应用介绍、短描述、分类、隐私政策 URL、软著/备案、客服邮箱。
 - [ ] **B12 试点提审**：先选华为或小米一家，跑通审核和隐私检测；被拒后先修，不要同时铺六家。
 - [ ] **B13 全量提审**：小米、OPPO、vivo、荣耀、应用宝；每次提审记录版本号、包 SHA256、审核意见。
@@ -141,7 +141,7 @@
 
 - [ ] 签名 `.app` 可上传 AGC，自检“已达标”。
 - [ ] arm64 真机安装/启动/阅读/外链/设置正常。
-- [ ] Asset Store 生效，`key_store.json` 不再出现明文 Key。
+- [x] Asset Store 生效，`key_store.json` 不再出现明文 Key（x64 模拟器已验证保存/重启读取/清除）。
 - [ ] 无 `SIFT_LOCAL`，生产配置可用。
 - [ ] 深色模式、字体缩放、返回手势、隐私弹窗正常。
 

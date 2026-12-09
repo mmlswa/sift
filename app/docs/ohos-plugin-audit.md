@@ -87,12 +87,13 @@ launchUrl(uri, mode: LaunchMode.externalApplication)
 
 - `flutter analyze`：`No issues found!`
 - `flutter test`：`79` 个测试全部通过
-- x64 debug HAP：`126,074,914` 字节，`dist/Sift-0.8.3-ohos-x64-debug.hap`
+- x64 debug HAP：`126,795,859` 字节，SHA256 `022C21A2C4FA570F15CC8DBA59916218A12E5E51BC47AB786F1ECD90E15D027D`
 - 安装包名：`com.sift.sift`，版本 `0.8.3+23`
-- 0.8.0 的 x64 unsigned HAP 曾在 `SiftNext` 模拟器安装成功；0.8.3 因模拟器未连上 HDC，只完成编译验证
-- 0.8.0 已验证：首页推荐流、阅读页、设置页、外链、`path_provider_ohos` 沙箱文件
-- 0.8.3 新增的 Asset Store 通道已通过 ArkTS 编译；运行时保存/读取需在模拟器或真机复测
-- 0.8.3 已删掉旧 `key_store.json` 明文路径，旧文件会在首次读取时迁移
+- 0.8.3 x64 debug HAP 已在 `SiftNext` 模拟器（HarmonyOS 7.0.0 / API 26 / x86_64）安装并启动
+- 已验证：首启隐私页、同意后进入信息流、AI 摘要标识、设置页、Asset Store 保存 / 重启读取 / 清除
+- Asset Store 保存后没有 `key_store.json`；在 `files/`、`preferences/` 搜索测试 Key 无明文残留
+- 旧 `key_store.json` 迁移路径保留；迁移成功后删除旧文件
+- 复现步骤与截图索引见 `docs/ohos-runtime-verification.md`
 
 ## 构建环境注意
 
@@ -125,7 +126,7 @@ $hdc = 'D:\Program Files\Huawei\DevEco Studio\sdk\default\openharmony\toolchains
 
 ## 后续风险
 
-1. Asset Store 通道已编译通过，但 0.8.3 还没在模拟器/真机跑保存-读取-清除全流程；上架前必须补。
+1. Asset Store 通道已在 x64 模拟器跑通保存、重启读取、清除；arm64 真机仍待复测。
 2. `cached_network_image_ce` 的磁盘缓存行为与旧包不完全一致，需要观察长时间滑动后的缓存命中率和磁盘占用。
 3. `url_launcher_harmonyos` 只验证外链跳转；如果以后要应用内 WebView，需要补 `harmony_browser_page` 页面。
 4. 当前只构建 x64 / arm64 unsigned HAP；签名 `.app` 需要华为发布证书。

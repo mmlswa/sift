@@ -56,6 +56,18 @@ FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn
 - 冲突策略：`OVERWRITE`，保存新配置直接覆盖。
 - 旧版本 `key_store.json` 迁移成功后删除；如果迁移失败，旧文件保留，下一次保存会重试。
 
+## 模拟器运行时验证
+
+2026-12-09 在 DevEco `SiftNext`（HarmonyOS 7.0.0，API 26，x86_64）完成：
+
+- 首启隐私页正常显示，同意后进入信息流；卡片显示“AI 摘要”。
+- 设置页模型卡片可打开；保存测试 Key 后，应用私有目录没有生成 `key_store.json`。
+- 强制停止并重启应用，设置页仍显示“使用本机 Key”，修改弹窗回填掩码 Key，说明 Asset Store 读取成功。
+- 清空 Key 保存后，设置页回到“尚未配置 Key”，说明 `asset.remove` 清除成功。
+- 在 `files/`、`preferences/` 中 `grep` 测试 Key 无结果，没有明文残留。
+
+复现步骤与截图索引见 `docs/ohos-runtime-verification.md`。测试 Key 为假值，没有发起真实模型请求。
+
 ## 仍缺
 
 - 华为发布证书 `.p12` / `.cer` / `.p7b` 和 AGC Profile；
