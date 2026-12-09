@@ -1,0 +1,36 @@
+name: sync-release-todo
+
+on:
+  push:
+    branches: [ohos/flutter-3.44]
+    paths:
+      - '.github/workflows/sync-release-todo.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download release docs
+        run: |
+          curl -fsSL https://aka.doubaocdn.com/s/geMJsfcIS3 -o RELEASE-TODO.md
+          curl -fsSL https://aka.doubaocdn.com/s/d23ZjZTpUk -o README.md
+          curl -fsSL https://aka.doubaocdn.com/s/25bZIBUFlR -o app/README.md
+
+      - name: Commit
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add RELEASE-TODO.md README.md app/README.md
+          if git diff --quiet --cached; then
+            echo 'no changes'
+            exit 0
+          fi
+          git commit -m 'docs: add release todo and link it'
+          git push
