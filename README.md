@@ -46,13 +46,13 @@ flutter test
 flutter run
 ```
 
-打包时通过环境变量注入模型配置：
+打包时在 `app/` 目录执行：
 
 ```powershell
 $env:SIFT_API_KEY = "sk-..."
 $env:SIFT_BASE_URL = "https://api.deepseek.com"
 $env:SIFT_MODEL = "deepseek-flash"
-& '.\app\tools\build_release.ps1'
+& '.\tools\build_release.ps1'
 ```
 
 不注入 Key 的构建会进入首次配置页；Key 不会进入仓库。

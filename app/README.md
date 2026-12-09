@@ -99,7 +99,8 @@ flowchart TD
     P --> F["模型挑选 8 + 6 条种子"]
     F --> G["标题 · 摘要改写"]
     G --> H["与本地池合并排序"]
-    H --> I["后台替换当前版面"]
+    H --> R["合并后替换当前版面"]
+    R --> I["卡片队列"]
     D --> I["卡片队列"]
     I --> J["剩余不足 8 页"]
     J --> K["续抓 12 + 6 条"]
@@ -107,7 +108,7 @@ flowchart TD
 
     classDef local fill:#F7F3E8,stroke:#2B2B2B,stroke-width:1px,color:#1B1B1B;
     classDef model fill:#E8EEE4,stroke:#5F6F57,stroke-width:1px,color:#1B1B1B;
-    class A,B,C,P,D,I,J,K local;
+    class A,B,C,P,D,I,J,K,R local;
     class F,G,H model;
 ```
 
