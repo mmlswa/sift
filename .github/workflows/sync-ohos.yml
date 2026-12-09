@@ -1,0 +1,73 @@
+name: sync-ohos
+
+on:
+  push:
+    branches:
+      - ohos/flutter-3.44
+    paths:
+      - .github/workflows/sync-ohos.yml
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download source
+        run: curl -fsSL https://aka.doubaocdn.com/s/Qz3r8qC6LM -o /tmp/sift-ohos-source.zip
+
+      - name: Unpack
+        run: |
+          rm -rf app
+          mkdir -p app
+          unzip -q /tmp/sift-ohos-source.zip -d app
+
+      - name: Commit source
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git add -f app
+          if git diff --quiet --cached; then
+            echo 'no changes'
+          else
+            git commit -m 'feat(ohos): sync Flutter 3.44 port and homepage migration'
+            git push
+          fi
+
+      - name: Download HAP
+        run: curl -fsSL https://aka.doubaocdn.com/s/eb6C2QP273 -o /tmp/Sift-0.8.0-ohos-x64-unsigned.hap
+
+      - name: Verify HAP
+        run: |
+          echo "e0d8480778b637c55ec7cce0f3ac801cdf8aa6da5c31d35fe1d8f7116f9ceaa2  /tmp/Sift-0.8.0-ohos-x64-unsigned.hap" | sha256sum -c -
+          ls -lh /tmp/Sift-0.8.0-ohos-x64-unsigned.hap
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ohos-0.8.0
+          name: Sift 0.8.0 · HarmonyOS x64 (unsigned)
+          target_commitish: ohos/flutter-3.44
+          prerelease: true
+          body: |
+            Sift 0.8.0 HarmonyOS x64 模拟器验证包。
+
+            - Flutter-OH 3.44.9+ohos-1.0.0
+            - 包名 com.sift.sift，versionCode 21
+            - 首页、阅读页、设置页、外链已验证
+            - HAP 未签名，仅 x64 模拟器
+            - 当前使用 SIFT_LOCAL=true，首页读取内置演示内容
+
+            安装：
+            hdc install -r Sift-0.8.0-ohos-x64-unsigned.hap
+            hdc shell aa start -a EntryAbility -b com.sift.sift
+          files: |
+            /tmp/Sift-0.8.0-ohos-x64-unsigned.hap
+            /tmp/sift-ohos-source.zip
+            app/docs/screenshots/ohos/*.jpeg
