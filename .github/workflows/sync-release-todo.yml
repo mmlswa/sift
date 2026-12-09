@@ -19,9 +19,11 @@ jobs:
 
       - name: Download release docs
         run: |
-          curl -fsSL https://aka.doubaocdn.com/s/geMJsfcIS3 -o RELEASE-TODO.md
-          curl -fsSL https://aka.doubaocdn.com/s/d23ZjZTpUk -o README.md
-          curl -fsSL https://aka.doubaocdn.com/s/25bZIBUFlR -o app/README.md
+          set -euxo pipefail
+          curl -4 -fsSL --retry 5 --retry-all-errors --retry-delay 2 https://aka.doubaocdn.com/s/geMJsfcIS3 -o RELEASE-TODO.md
+          curl -4 -fsSL --retry 5 --retry-all-errors --retry-delay 2 https://aka.doubaocdn.com/s/d23ZjZTpUk -o README.md
+          curl -4 -fsSL --retry 5 --retry-all-errors --retry-delay 2 https://aka.doubaocdn.com/s/25bZIBUFlR -o app/README.md
+          wc -c RELEASE-TODO.md README.md app/README.md
 
       - name: Commit
         run: |
