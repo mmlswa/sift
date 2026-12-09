@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../app_info.dart';
 import '../models/model_config.dart';
 import '../services/feed_cache.dart';
 import '../services/key_store.dart';
@@ -55,6 +57,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _modelName = saved?.model ?? ModelConfig.defaultModel;
       _hasModelKey = saved != null && saved.apiKey.isNotEmpty;
     });
+  }
+
+  Future<void> _openUrl(String raw) async {
+    final uri = Uri.tryParse(raw);
+    if (uri == null) return;
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('链接打不开，请稍后再试')),
+      );
+    }
   }
 
   Future<void> _load() async {
@@ -311,14 +326,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  '大模型总结',
+                                  'AI 摘要',
                                   style: siftText(
                                       size: 13, color: kInk, height: 1.3),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
                                   settings.showModelSummary
-                                      ? '首页优先展示模型改写摘要，阅读更快'
+                                      ? '首页优先展示模型改写摘要，并标注 AI 摘要'
                                       : '首页显示源站摘要，保留原始表述',
                                   style: siftText(
                                       size: 11.5,
@@ -487,14 +502,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 18),
                   const _Label('关于'),
                   const SizedBox(height: 12),
-                  const _AboutLine('版本', '0.8.0'),
+                  const _AboutLine('版本', AppInfo.version),
                   const _AboutLine('内容', '152 个随包源 · 系统语言优先 · 连续流排版'),
-                  const _AboutLine(
-                      '推荐', '40 条待读 · 一屏 2–4 条 · 触底续抓 12 条'),
+                  const _AboutLine('推荐', '40 条待读 · 一屏 2–4 条 · 触底续抓 12 条'),
                   _AboutLine('词库', '$_libraryCount 个本地关键词 · 不上传'),
                   const _AboutLine('模型', '仅接在线 API，不使用本地模型'),
                   const _AboutLine('字体', '思源黑体 Noto Sans SC · SIL OFL 1.1'),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 10),
+                  TextButton(
+                    onPressed: () => _openUrl(AppInfo.privacyPolicyUrl),
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      foregroundColor: kSecondary,
+                      alignment: Alignment.centerLeft,
+                    ),
+                    child: const Text('隐私政策'),
+                  ),
+                  TextButton(
+                    onPressed: () => _openUrl(AppInfo.userAgreementUrl),
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      foregroundColor: kSecondary,
+                      alignment: Alignment.centerLeft,
+                    ),
+                    child: const Text('用户协议'),
+                  ),
+                  const SizedBox(height: 8),
                   Text(
                     'Sift 只做信息筛选，不判断新闻真假。所有内容都保留来源与原文链接。',
                     style: siftText(size: 12.5, height: 1.75, color: kTertiary),

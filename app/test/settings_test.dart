@@ -10,4 +10,11 @@ void main() {
     expect(settings.showModelSummary, isFalse);
     settings.debugSetShowModelSummary(true);
   });
+
+  test('privacy consent starts false and can be accepted', () async {
+    final settings = AppSettings.instance;
+    expect(settings.privacyAccepted, isFalse);
+    await settings.acceptPrivacy();
+    expect(settings.privacyAccepted, isTrue);
+  });
 }

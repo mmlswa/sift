@@ -1,18 +1,17 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../embedded_config.dart';
 import '../models/model_config.dart';
 
 /// iOS 走 Keychain，Android 走 Keystore 加解密的安全存储。
 /// 任何情况下都不写 SharedPreferences、不写日志。
 ///
-/// OHOS 目前没有兼容 Dart 3.12 的 flutter_secure_storage 实现，
-/// 这里降级到应用沙箱内的 JSON 文件；文件不进入公共存储，也不打日志。
-/// 后续接入 HUKS 时可只替换 [_ohosRead]/[_ohosWrite]/[_ohosClear]。
+/// OHOS 走应用侧 MethodChannel，由 ArkTS 调用 Asset Store Kit 加密保存；
+/// 旧版本留下的沙箱 JSON 会在首次读取时迁移并删除。
 class KeyStore {
   KeyStore._();
 
@@ -22,6 +21,7 @@ class KeyStore {
   static const _kBaseUrl = 'sift.base_url';
   static const _kModel = 'sift.model';
   static const _ohosFileName = 'key_store.json';
+  static const _ohosChannel = MethodChannel('com.sift.sift/secure_store');
 
   final FlutterSecureStorage _storage = const FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
@@ -38,8 +38,8 @@ class KeyStore {
     try {
       final apiKey = await _storage.read(key: _kApiKey);
       if (apiKey == null || apiKey.isEmpty) {
-        // 分发包内置 Key；用户手动保存过配置时优先用用户自己的。
-        return EmbeddedConfig.config;
+        // 公开包不内置 Key；没有用户配置时返回 null，由首次启动页处理。
+        return null;
       }
       return ModelConfig(
         apiKey: apiKey,
@@ -48,8 +48,8 @@ class KeyStore {
         model: await _storage.read(key: _kModel) ?? ModelConfig.defaultModel,
       );
     } catch (_) {
-      // 平台实现缺失时不让启动失败，回退到内置配置。
-      return EmbeddedConfig.config;
+      // 平台实现缺失时不让启动失败；界面会提示用户重新配置。
+      return null;
     }
   }
 
@@ -79,7 +79,7 @@ class KeyStore {
 
   ModelConfig? _fromValues(Map<String, String> values) {
     final apiKey = values[_kApiKey] ?? '';
-    if (apiKey.isEmpty) return EmbeddedConfig.config;
+    if (apiKey.isEmpty) return null;
     return ModelConfig(
       apiKey: apiKey,
       baseUrl: values[_kBaseUrl] ?? ModelConfig.defaultBaseUrl,
@@ -92,11 +92,10 @@ class KeyStore {
     return File('${dir.path}/$_ohosFileName');
   }
 
-  Future<Map<String, String>> _ohosRead() async {
+  Map<String, String> _decodeValues(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return const {};
     try {
-      final file = await _ohosFile();
-      if (!await file.exists()) return const {};
-      final decoded = jsonDecode(await file.readAsString());
+      final decoded = jsonDecode(raw);
       if (decoded is! Map) return const {};
       return decoded.map(
         (key, value) => MapEntry(key.toString(), value.toString()),
@@ -106,13 +105,71 @@ class KeyStore {
     }
   }
 
+  Future<Map<String, String>> _ohosRead() async {
+    try {
+      final raw = await _ohosChannel.invokeMethod<String>('read');
+      final values = _decodeValues(raw);
+      if (values.isNotEmpty) return values;
+    } on MissingPluginException {
+      // 开发环境或旧包没有通道时，走旧文件兼容。
+    } catch (_) {
+      // 读取失败不应阻塞启动；继续尝试旧文件。
+    }
+
+    final legacy = await _readLegacyFile();
+    if (legacy.isNotEmpty) {
+      // 首次升级：把旧明文迁移到 Asset Store，再删掉旧文件。
+      try {
+        await _ohosChannel.invokeMethod<bool>('write', {
+          'value': jsonEncode(legacy),
+        });
+        await _deleteLegacyFile();
+      } catch (_) {
+        // 迁移失败时保留旧文件，用户下一次保存会重试。
+      }
+    }
+    return legacy;
+  }
+
   Future<void> _ohosWrite(Map<String, String> values) async {
-    final file = await _ohosFile();
-    await file.parent.create(recursive: true);
-    await file.writeAsString(jsonEncode(values), flush: true);
+    final raw = jsonEncode(values);
+    try {
+      await _ohosChannel.invokeMethod<bool>('write', {'value': raw});
+      await _deleteLegacyFile();
+    } on MissingPluginException {
+      // 仅开发环境回退到沙箱文件；正式 OHOS 包必须走 Asset Store。
+      await _writeLegacyFile(raw);
+    }
   }
 
   Future<void> _ohosClear() async {
+    try {
+      await _ohosChannel.invokeMethod<bool>('clear');
+    } on MissingPluginException {
+      // 没有通道时只清旧文件。
+    } catch (_) {
+      // 通道清理失败也继续删旧文件。
+    }
+    await _deleteLegacyFile();
+  }
+
+  Future<Map<String, String>> _readLegacyFile() async {
+    try {
+      final file = await _ohosFile();
+      if (!await file.exists()) return const {};
+      return _decodeValues(await file.readAsString());
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Future<void> _writeLegacyFile(String raw) async {
+    final file = await _ohosFile();
+    await file.parent.create(recursive: true);
+    await file.writeAsString(raw, flush: true);
+  }
+
+  Future<void> _deleteLegacyFile() async {
     try {
       final file = await _ohosFile();
       if (await file.exists()) await file.delete();

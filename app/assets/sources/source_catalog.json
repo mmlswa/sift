@@ -172,7 +172,7 @@
     },
     {
       "name": "BAIR Blog",
-      "url": "http://bair.berkeley.edu/blog/feed.xml",
+      "url": "https://bair.berkeley.edu/blog/feed.xml",
       "category": "学术",
       "lang": "en"
     },
@@ -748,7 +748,7 @@
     },
     {
       "name": "人民网科技",
-      "url": "http://www.people.com.cn/rss/it.xml",
+      "url": "https://www.people.com.cn/rss/it.xml",
       "category": "科技",
       "lang": "zh"
     },

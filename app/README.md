@@ -16,18 +16,18 @@
   <a href="https://flutter.dev"><img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white&style=flat-square"></a>
   <a href="https://developer.android.com"><img alt="Android" src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white&style=flat-square"></a>
   <img alt="HarmonyOS" src="https://img.shields.io/badge/HarmonyOS-Flutter--OH%203.44-5F6F57?style=flat-square">
-  <a href="RELEASE-0.8.0.md"><img alt="Version" src="https://img.shields.io/badge/version-0.8.0-5F6F57?style=flat-square"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-78%20passed-5F6F57?style=flat-square">
+  <a href="RELEASE-0.8.3.md"><img alt="Version" src="https://img.shields.io/badge/version-0.8.3-5F6F57?style=flat-square"></a>
+  <img alt="Tests" src="https://img.shields.io/badge/tests-79%20passed-5F6F57?style=flat-square">
 </p>
 
 <p align="center">
-  <a href="https://github.com/mmlswa/sift/releases/tag/ohos-0.8.0">下载 HarmonyOS HAP</a> ·
+  <a href="https://github.com/mmlswa/sift/releases/tag/ohos-0.8.3">下载 HarmonyOS HAP</a> ·
   <a href="docs/ohos-plugin-audit.md">鸿蒙插件审计</a> ·
-  <a href="RELEASE-0.8.0.md">0.8.0 更新</a> ·
-  <a href="RELEASE-0.8.0-ohos.md">鸿蒙移植说明</a>
+  <a href="RELEASE-0.8.3.md">0.8.3 更新</a> ·
+  <a href="RELEASE-0.8.3-ohos.md">鸿蒙构建说明</a>
 </p>
 
-> 当前分支：`ohos/flutter-3.44`。Android 0.8.0 代码保持可用；HarmonyOS 已完成首页、阅读页、设置页和外链验证，目前是 x64 模拟器未签名包。
+> 当前分支：`ohos/flutter-3.44`。Android 0.8.3 已使用 upload key 签名；HarmonyOS 已升级到 0.8.3，提供 x64 / arm64 未签名 HAP，Asset Store Kit 加密保存模型 Key，正式 `.app` 仍需华为发布证书。
 
 ## 界面
 
@@ -82,7 +82,7 @@ RSS 没死，只是大多数阅读器把“未读”变成了另一种工作。S
 - **候选池先覆盖再排序**：每个领域、每个已抓取来源先留代表，再按分数补齐，避免小领域在模型前被淘汰。
 - **站内阅读**：正文抓取成功就直接读；失败保留摘要和原文入口。
 - **收藏 / 稍后再看**：左右滑或点卡片底部按钮，状态存在本机。
-- **首页摘要**：可切换模型总结 / 源站摘要；模型失败时保留本地内容。
+- **首页摘要**：可切换 AI 摘要 / 源站摘要；AI 摘要带明确标识，模型失败时保留本地内容。
 - **图片自适应**：按宽高比、清晰度选择大图或侧图；图片失败自动收缩成快讯。
 - **阅读画像**：收藏、稍后再看、读完会更新；行为权重平滑，21 天半衰期。
 - **模型可替换**：默认 DeepSeek，也可以填任意 OpenAI 兼容接口。
@@ -122,19 +122,22 @@ HarmonyOS 在独立分支 `ohos/flutter-3.44` 上推进，锁定 **Flutter-OH 3.
 | --- | --- | --- |
 | 路径与文件 | `path_provider 2.1.6` | `path_provider_ohos 2.2.1` |
 | 网络图片缓存 | `cached_network_image 3.4.1` | `cached_network_image_ce 4.14.0` + `hive_ce` |
-| Key 存储 | `flutter_secure_storage 9.2.4` | 应用沙箱 JSON 降级，**未加密** |
+| Key 存储 | `flutter_secure_storage 9.2.4` | Asset Store Kit（`SiftSecureStore.ets`） |
 | 外部浏览器 | `url_launcher 6.3.3` | `url_launcher_harmonyos 6.3.3` |
 
-`flutter_secure_storage` 的 OHOS 端没有兼容 Dart 3.12 的实现，所以当前只做到“文件不进入公共存储、不写日志”，不能当成正式安全存储。正式版需要换 HUKS 或自写插件。
+`flutter_secure_storage` 的 OHOS 端没有兼容 Dart 3.12 的实现，0.8.3 改为在 `EntryAbility` 注册 `com.sift.sift/secure_store` 通道，由 ArkTS 调用 **Asset Store Kit** 加密保存模型配置；旧版本 `key_store.json` 会在首次读取时迁移并删除。
 
 ### 构建 HarmonyOS
 
 ```powershell
 cd app
-.\tool\ohos-build.ps1 -Install
+.\tool\ohos-build.ps1                 # x64 debug，带 SIFT_LOCAL 演示源
+.\tool\ohos-build.ps1 -Release        # x64 release，不带 SIFT_LOCAL
+.\tool\ohos-build.ps1 -Release -Arm64  # arm64 release
+.\tool\ohos-build.ps1 -Install        # 构建后安装到模拟器并启动
 ```
 
-脚本固定 Flutter-OH 3.44.9，使用 `PUB_CACHE=D:\dev\pub-cache-real`，默认构建：
+脚本固定 Flutter-OH 3.44.9，使用 `PUB_CACHE=D:\dev\pub-cache-real`。默认构建：
 
 ```text
 --debug --target-platform ohos-x64 --dart-define=SIFT_LOCAL=true
@@ -147,17 +150,16 @@ hdc install -r ohos\entry\build\default\outputs\default\entry-default-unsigned.h
 hdc shell aa start -a EntryAbility -b com.sift.sift
 ```
 
-当前 HAP：
+0.8.3 HAP 产物：
 
-- 包名 `com.sift.sift`，版本 `0.8.0` / versionCode `21`
-- 大小 `126,043,786` 字节
-- SHA256 `e0d8480778b637c55ec7cce0f3ac801cdf8aa6da5c31d35fe1d8f7116f9ceaa2`
-- 未签名，仅验证 x86_64 模拟器
-- 使用 `SIFT_LOCAL=true`，首页读取内置演示内容，不连生产后端
+- 包名 `com.sift.sift`，版本 `0.8.3` / versionCode `23`
+- `dist/Sift-0.8.3-ohos-x64-debug.hap`：x64 模拟器验证包，未签名，带 `SIFT_LOCAL`
+- `dist/Sift-0.8.3-ohos-x64-release.hap` / `dist/Sift-0.8.3-ohos-arm64-release.hap`：release 构建，未签名
+- 正式上架需要华为发布证书 `.p12/.cer/.p7b`，用 DevEco `Build APP(s)` 生成签名 `.app`
 
 ## 构建与运行（Android）
 
-需要 Flutter 3.x、Dart 3.3+ 和 Android SDK。
+需要 Flutter 3.x、Dart 3.3+ 和 Android SDK。推荐与鸿蒙分支统一使用 Flutter-OH 3.44.9，避免 `pubspec.lock` 被更高版本 Dart 改写。
 
 ```bash
 flutter pub get
@@ -165,17 +167,16 @@ flutter test
 flutter run
 ```
 
-打包时通过环境变量注入模型配置：
+发布构建使用 BYOK，不再把模型 Key 写进 APK：
 
 ```powershell
-$env:FLUTTER_ROOT = "<Flutter SDK 路径>"
-$env:SIFT_API_KEY = "sk-..."
-$env:SIFT_BASE_URL = "https://api.deepseek.com"
-$env:SIFT_MODEL = "deepseek-flash"
+$env:FLUTTER_ROOT = "D:\dev\tools\flutter-ohos"
 & '.\tools\build_release.ps1'
 ```
 
-不注入 Key 的构建会进入首次配置页。分发包把地址、模型名和 Key 通过 `--dart-define` 写进 APK；Key 也会存进系统安全存储，但不会进入仓库。
+`tools/build_release.ps1` 会跑 analyze + test，再执行 `flutter build apk --release`。release 签名从仓库外的 `..\keys\key.properties` 读取，对应 `..\keys\sift-upload.jks`；没有 key.properties 时构建出的包不签名，避免误把 debug 包当商店包。
+
+首次启动会先展示隐私政策；同意后可以填任意 OpenAI 兼容模型，也可以点“先不配置，用本地排序进入”。审核员不填 Key 也能看到首页、阅读、收藏、设置。模型调用费用由用户自己的服务商结算。
 
 ## 测试
 
@@ -187,7 +188,7 @@ flutter test
 当前结果：
 
 - `flutter analyze`：No issues found
-- `flutter test`：78 个测试通过
+- `flutter test`：79 个测试通过
 
 覆盖源目录、标题分析、去重、候选池覆盖、系统语言选源/排序、分页、图片尺寸/提取、卡片布局、连续流版式切分、阅读页回退和鸿蒙插件替换后的回归。
 
@@ -197,17 +198,17 @@ flutter test
 app/
 ├── lib/
 │   ├── models/           内容条目、模型配置
-│   ├── screens/          首页、阅读、收藏、设置、首次配置
+│   ├── screens/          首页、阅读、收藏、设置、隐私首启、首次配置
 │   ├── services/         抓取、排序、去重、画像、图片、KeyStore
 │   └── widgets/          卡片、跟手滑动
-├── android/              Android 工程
-├── ohos/                 HarmonyOS 工程壳（EntryAbility / API 26）
+├── android/              Android 工程（release 签名读取仓库外 keys/）
+├── ohos/                 HarmonyOS 工程壳（EntryAbility / Asset Store / API 26）
 ├── assets/               演示内容、字体、源目录、关键词
 ├── docs/
 │   ├── ohos-plugin-audit.md
 │   └── screenshots/      Android / HarmonyOS 截图
 ├── tool/ohos-build.ps1   鸿蒙构建、安装、启动
-├── test/                 78 个 Flutter 测试
+├── test/                 79 个 Flutter 测试
 └── pubspec.yaml
 ```
 
@@ -218,13 +219,23 @@ app/
 - 系统语言读取设备 locale，不跟随 App 内手动切换；在 `en-US` 模拟器上会优先英文源，这是预期行为。
 - 模型调用费用由你的模型服务商结算。
 - 图片和正文版权归原站，应用只做阅读展示。
-- Android 没有云同步和多设备；HarmonyOS 目前只有 x64 模拟器未签名包，没有 arm64 真机包。
-- HarmonyOS 的 `flutter_secure_storage` 是沙箱 JSON 降级，不是加密存储；`cached_network_image_ce` 还没有做长时间缓存命中率和异常网络测试。
+- Android 没有云同步和多设备；HarmonyOS 当前提供 x64 / arm64 未签名 HAP，`.app` 需要华为发布证书。
+- HarmonyOS 模型 Key 已走 Asset Store Kit；正文/图片缓存仍是应用私有目录，未做长时间缓存命中率和异常网络测试。
+- 商店上架仍缺 APP 备案、软著、隐私政策公网 URL、新闻/AI 资质和开发者账号；这些是外部依赖，代码侧已尽量收口。
 - 仓库里的 `server/` 是早期 FastAPI 原型，App 已不依赖它。
 
 ## 版本
 
-当前 `0.8.0`。这一版把全屏 `PageView` 改成连续编辑部流：一屏约 2–4 条，Lead / Standard / Brief 三级卡片，标题和摘要不再垂直居中，首页去掉 hashtag 和推荐理由；保留 40 + 16 队列、触底续抓和左右滑收藏/稍后再看。详细记录见 [RELEASE-0.8.0.md](RELEASE-0.8.0.md)，鸿蒙移植见 [RELEASE-0.8.0-ohos.md](RELEASE-0.8.0-ohos.md)。
+当前 `0.8.3`。这一版不改变信息流主界面，集中做上架前技术收口：
+
+- Android release 改为 upload key 签名，构建脚本不再注入模型 Key；
+- 移除明文流量和 2 个 HTTP 源，补 network security config、`allowBackup=false`；
+- 首启隐私政策闸门，同意后才初始化网络；首次配置可跳过模型 Key；
+- AI 改写摘要加“AI 摘要”标识，设置里可切回源站摘要；
+- 重做 Android 自适应图标和 OHOS 图标；
+- HarmonyOS 升级到 0.8.3 / versionCode 23，模型 Key 改用 Asset Store Kit 加密，补 arm64 构建脚本。
+
+详细记录见 [RELEASE-0.8.3.md](RELEASE-0.8.3.md)，鸿蒙构建见 [RELEASE-0.8.3-ohos.md](RELEASE-0.8.3-ohos.md)。
 
 ## 发布
 

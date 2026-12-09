@@ -152,7 +152,8 @@ class _ArticleCardState extends State<ArticleCard> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth.isFinite ? constraints.maxWidth : 350.0;
+        final width =
+            constraints.maxWidth.isFinite ? constraints.maxWidth : 350.0;
         final child = switch (_effectiveVariant) {
           FeedCardVariant.lead => _buildLead(width),
           FeedCardVariant.standard => _buildStandard(),
@@ -182,6 +183,10 @@ class _ArticleCardState extends State<ArticleCard> {
     }
     return rawSummary.isNotEmpty ? rawSummary : modelSummary;
   }
+
+  /// 当前展示的是否为模型改写摘要，用于卡片上的“AI 摘要”标识。
+  bool get _usingModelSummary =>
+      AppSettings.instance.showModelSummary && item.summary.trim().isNotEmpty;
 
   String get _timeLabel {
     final time = item.publishedAt;
@@ -276,11 +281,38 @@ class _ArticleCardState extends State<ArticleCard> {
   }) {
     final text = _displaySummary;
     if (text.isEmpty) return const SizedBox.shrink();
-    return Text(
-      text,
-      maxLines: maxLines,
-      overflow: TextOverflow.ellipsis,
-      style: siftText(size: size, height: height, color: kSecondary),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_usingModelSummary)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+              decoration: BoxDecoration(
+                color: kInk.withValues(alpha: 0.055),
+                borderRadius: BorderRadius.circular(3),
+              ),
+              child: Text(
+                'AI 摘要',
+                style: siftText(
+                  size: 9,
+                  height: 1.4,
+                  spacing: 0.6,
+                  weight: FontWeight.w600,
+                  color: kTertiary,
+                ),
+              ),
+            ),
+          ),
+        Text(
+          text,
+          maxLines: maxLines,
+          overflow: TextOverflow.ellipsis,
+          style: siftText(size: size, height: height, color: kSecondary),
+        ),
+      ],
     );
   }
 
@@ -330,7 +362,8 @@ class _ArticleCardState extends State<ArticleCard> {
 
   Widget _buildLead(double width) {
     final aspect = item.imageAspect;
-    final natural = aspect == null || aspect <= 0 ? width * 9 / 16 : width / aspect;
+    final natural =
+        aspect == null || aspect <= 0 ? width * 9 / 16 : width / aspect;
     final imageHeight = natural.clamp(168.0, 210.0).toDouble();
 
     return Padding(

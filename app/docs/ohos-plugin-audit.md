@@ -14,7 +14,7 @@
 | --- | --- | --- | --- |
 | `path_provider` | `2.1.6` | 官方主包不带 OHOS；`path_provider_ohos 2.2.1` 是联邦实现 | 保留主包，增加 `path_provider_ohos` |
 | `cached_network_image` | `3.4.1` | 包本身是 Dart，但依赖 `flutter_cache_manager -> sqflite`，OHOS 没有稳定 sqflite 实现 | 换成 `cached_network_image_ce 4.14.0` |
-| `flutter_secure_storage` | `9.2.4` | 没有 OHOS 平台实现；pub 上的 `flutter_secure_storage_ohos 1.0.0` 约束 `<3.0.0`，与 Dart 3.12 不兼容 | Android 保留原插件；OHOS 走应用沙箱文件降级 |
+| `flutter_secure_storage` | `9.2.4` | 没有 OHOS 平台实现；pub 上的 `flutter_secure_storage_ohos 1.0.0` 约束 `<3.0.0`，与 Dart 3.12 不兼容 | Android 保留原插件；OHOS 自写 MethodChannel + Asset Store Kit |
 | `url_launcher` | `6.3.3` | `url_launcher_harmonyos 6.3.3` 提供联邦实现 | 保留主包，增加 `url_launcher_harmonyos` |
 
 ### path_provider
@@ -49,17 +49,14 @@ Sift 实际只用了 `getApplicationSupportDirectory()`，用于设置、内容�
 
 ### flutter_secure_storage
 
-这是本轮唯一没有“直接可用实现”的插件。
+`flutter_secure_storage 9.2.4` 没有 `ohos` 平台声明；pub 上的 `flutter_secure_storage_ohos 1.0.0` 和 CPF 的 `fluttertpc_flutter_secure_storage` OHOS 子包都限制 Dart `<3.0.0`，不能用于 3.44。
 
-- `flutter_secure_storage 9.2.4` 没有 `ohos` 平台声明。
-- pub.dev 的 `flutter_secure_storage_ohos 1.0.0` 发布于 2024 年，`environment.sdk` 是 `>=2.19.6 <3.0.0`，Dart 3.12 无法解析。
-- CPF 的 `fluttertpc_flutter_secure_storage` 仓库主包仍是 8.0.0，OHOS 子包同样限制 `<3.0.0`，不是可直接用于 3.44 的联邦实现。
-
-本轮处理：
+0.8.3 的处理：
 
 - Android 继续使用 `flutter_secure_storage` 的 Keystore/EncryptedSharedPreferences。
-- OHOS 在 `lib/services/key_store.dart` 中把三个 Key 写入应用沙箱的 `key_store.json`，不进入公共存储，不写日志。
-- 文件内容没有加密，不能宣称是“安全存储”。当前 Sift 分发包本身内置模型 Key，这个降级只用于技术验证；正式上架前应接入 HUKS 或自行写一个 OHOS 安全存储插件。
+- OHOS 不再写明文 `key_store.json`。`EntryAbility` 注册 `com.sift.sift/secure_store` 通道，`SiftSecureStore.ets` 调用 **Asset Store Kit** 的 `asset.add / query / remove`，由系统加密保存。
+- Dart 侧 `KeyStore` 的 `_ohosRead/_ohosWrite/_ohosClear` 走通道；旧版本留下的 `key_store.json` 会在首次读取时迁移到 Asset Store，迁移成功后删除。
+- 只有在没有通道的开发环境（例如桌面跑测试）才回退旧文件逻辑，正式 OHOS 包不会静默写明文。
 
 ### url_launcher
 
@@ -81,22 +78,21 @@ launchUrl(uri, mode: LaunchMode.externalApplication)
   - 增加 `url_launcher_harmonyos: ^6.3.3`
   - 移除 `cached_network_image: ^3.4.1`
 - 三个图片调用点改为 `package:cached_network_image_ce/cached_network_image.dart`
-- `lib/services/key_store.dart` 增加 OHOS 文件降级
-- `lib/main.dart` 让 `SIFT_LOCAL=true` 同时跳过配置页，便于无后端验证
-- 生成 `ohos/` 工程壳，包名 `com.sift.sift`，版本 `0.8.0+21`
+- `lib/services/key_store.dart` 增加 OHOS MethodChannel 分支
+- `ohos/entry/src/main/ets/entryability/SiftSecureStore.ets` 用 Asset Store Kit 保存模型配置
+- `lib/main.dart` 让 `SIFT_LOCAL=true` 完成首启，隐私弹窗仍保留
+- 生成 `ohos/` 工程壳，包名 `com.sift.sift`，0.8.3 版本 `0.8.3+23`
 
 ## 验证结果
 
 - `flutter analyze`：`No issues found!`
-- `flutter test`：`78` 个测试全部通过
-- x64 HAP：`126,043,786` 字节，`2026-12-09 11:25` 生成
-- 安装包名：`com.sift.sift`，版本 `0.8.0+21`
-- unsigned HAP 在 `SiftNext` 模拟器安装成功
-- 首页：推荐流正常渲染，滚动加载正常
-- 阅读页：封面图、正文、底部操作栏正常
-- 沙箱文件：`settings.json`、`sources.json`、`profile.json` 已生成，`path_provider_ohos` 生效
-- 安全存储降级：在设置页保存测试 Key 后生成 `files/key_store.json`，内容为三个键值；验证后已清除
-- 外链：点击“原文”后 `com.huawei.hmos.browser` 进入前台，`url_launcher_harmonyos` 生效
+- `flutter test`：`79` 个测试全部通过
+- x64 debug HAP：`126,074,914` 字节，`dist/Sift-0.8.3-ohos-x64-debug.hap`
+- 安装包名：`com.sift.sift`，版本 `0.8.3+23`
+- 0.8.0 的 x64 unsigned HAP 曾在 `SiftNext` 模拟器安装成功；0.8.3 因模拟器未连上 HDC，只完成编译验证
+- 0.8.0 已验证：首页推荐流、阅读页、设置页、外链、`path_provider_ohos` 沙箱文件
+- 0.8.3 新增的 Asset Store 通道已通过 ArkTS 编译；运行时保存/读取需在模拟器或真机复测
+- 0.8.3 已删掉旧 `key_store.json` 明文路径，旧文件会在首次读取时迁移
 
 ## 构建环境注意
 
@@ -129,7 +125,7 @@ $hdc = 'D:\Program Files\Huawei\DevEco Studio\sdk\default\openharmony\toolchains
 
 ## 后续风险
 
-1. OHOS 安全存储是降级实现，正式版需要 HUKS 插件或平台侧密钥托管。
+1. Asset Store 通道已编译通过，但 0.8.3 还没在模拟器/真机跑保存-读取-清除全流程；上架前必须补。
 2. `cached_network_image_ce` 的磁盘缓存行为与旧包不完全一致，需要观察长时间滑动后的缓存命中率和磁盘占用。
 3. `url_launcher_harmonyos` 只验证外链跳转；如果以后要应用内 WebView，需要补 `harmony_browser_page` 页面。
-4. 当前只构建 x64 模拟器产物；真机 arm64 需要另建 `--target-platform ohos-arm64` 并配置签名。
+4. 当前只构建 x64 / arm64 unsigned HAP；签名 `.app` 需要华为发布证书。

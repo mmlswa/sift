@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'embedded_config.dart';
 import 'screens/feed_screen.dart';
+import 'screens/privacy_screen.dart';
 import 'screens/setup_screen.dart';
 import 'services/settings.dart';
 import 'theme.dart';
@@ -25,12 +25,8 @@ Future<void> main() async {
   ));
   await AppSettings.instance.load();
   if (_demoMode) {
-    // 演示包不弹配置页，直接用默认服务地址；连不上会显示离线缓存或错误提示。
-    await AppSettings.instance.setServer(AppSettings.defaultServerUrl);
-  }
-  if (EmbeddedConfig.hasKey) {
-    // 分发包已经内置模型配置，安装后直接进信息流。
-    await AppSettings.instance.setServer(AppSettings.defaultServerUrl);
+    // 演示包不弹配置页，直接用本地模式；隐私弹窗仍然保留。
+    await AppSettings.instance.completeOnboarding();
   }
   runApp(const SiftApp());
 }
@@ -47,9 +43,11 @@ class SiftApp extends StatelessWidget {
         title: 'Sift',
         debugShowCheckedModeBanner: false,
         theme: buildSiftTheme(),
-        home: AppSettings.instance.ready
-            ? const FeedScreen()
-            : const SetupScreen(),
+        home: !AppSettings.instance.privacyAccepted
+            ? const PrivacyScreen()
+            : AppSettings.instance.ready
+                ? const FeedScreen()
+                : const SetupScreen(),
       ),
     );
   }

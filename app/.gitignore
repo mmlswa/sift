@@ -50,5 +50,9 @@ app.*.map.json
 # 本地密钥、构建产物和旧源码备份不提交
 .env
 secrets.json
+keys/
+*.jks
+*.keystore
+key.properties
 dist/
 lib_src_backup/
