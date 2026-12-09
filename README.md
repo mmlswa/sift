@@ -88,6 +88,7 @@ hdc shell aa start -a EntryAbility -b com.sift.sift
 ## 文档
 
 - [应用 README](app/README.md)：功能、架构、Android / HarmonyOS 构建、测试与边界
+- [上架 TODO](RELEASE-TODO.md)：国内 Android / HarmonyOS 商店上架、合规、签名与验收清单
 - [鸿蒙插件审计](app/docs/ohos-plugin-audit.md)：`path_provider`、`cached_network_image`、`flutter_secure_storage`、`url_launcher` 的替代与降级
 - [0.8.0 更新](app/RELEASE-0.8.0.md)：连续流版式与 0.8.0 变更
 - [鸿蒙移植说明](app/RELEASE-0.8.0-ohos.md)：构建命令、HAP SHA256、已知限制

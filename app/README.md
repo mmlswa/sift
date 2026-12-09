@@ -226,6 +226,10 @@ app/
 
 当前 `0.8.0`。这一版把全屏 `PageView` 改成连续编辑部流：一屏约 2–4 条，Lead / Standard / Brief 三级卡片，标题和摘要不再垂直居中，首页去掉 hashtag 和推荐理由；保留 40 + 16 队列、触底续抓和左右滑收藏/稍后再看。详细记录见 [RELEASE-0.8.0.md](RELEASE-0.8.0.md)，鸿蒙移植见 [RELEASE-0.8.0-ohos.md](RELEASE-0.8.0-ohos.md)。
 
+## 发布
+
+国内 Android 商店和华为 AppGallery 的上架流程、签名、隐私、备案与验收清单见 [RELEASE-TODO.md](../RELEASE-TODO.md)。
+
 ## 关于
 
 Sift 是一个个人项目。界面和交互参考了 [ReadYou](https://github.com/Ashinch/ReadYou)、[Capy Reader](https://github.com/jocmp/capyreader) 和 [Feeder](https://gitlab.com/spacecowboy/Feeder)。如果你也在用 RSS，欢迎在 [Issues](https://github.com/mmlswa/sift/issues) 里提建议。
