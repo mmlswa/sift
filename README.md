@@ -26,7 +26,7 @@ Sift 是一个 Flutter 写的 Android RSS 阅读器。它从随包的 152 个公
 
 ## 下载
 
-签名 APK 见 [Releases](https://github.com/mmlswa/sift/releases/latest)，支持 Android 7.0（API 24）及以上。分发包不内置 Key：首次启动可填任意 OpenAI 兼容接口，也可以自己用 `--dart-define` 打包（见「构建与运行」）。
+签名 APK 见 [Releases](https://github.com/mmlswa/sift/releases/latest)，支持 Android 7.0（API 24）及以上；也可以自己构建（见「构建与运行」）。
 
 ## 界面
 
