@@ -8,6 +8,12 @@
   <a href="app/RELEASE-0.7.7.md"><img alt="Version" src="https://img.shields.io/badge/version-0.7.7-5F6F57?style=flat-square"></a>
   <img alt="Tests" src="https://img.shields.io/badge/tests-72%20passed-5F6F57?style=flat-square">
   <a href="https://github.com/mmlswa/sift"><img alt="GitHub" src="https://img.shields.io/badge/GitHub-mmlswa%2Fsift-181717?logo=github&style=flat-square"></a>
+  <a href="https://github.com/mmlswa/sift/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/mmlswa/sift/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-5F6F57?style=flat-square"></a>
+</p>
+
+<p align="center">
+  <b>简体中文</b> · <a href="README.en.md">English</a>
 </p>
 
 <p align="center">
@@ -17,6 +23,10 @@
 Sift 是一个 Flutter 写的 Android RSS 阅读器。它从随包的 152 个公开源里抓内容，优先抓设备系统语言的内容，在本机做标题分析、去重，先排出约 40 条推荐 + 16 条探索。模型只挑 8 + 6 条种子做改写，最终版面仍由本地排序器决定；滑到接近末尾时，再抓一小批追加到队列尾部。
 
 没有账号，也没有云端内容库。源、画像、收藏和阅读记录都留在手机上。
+
+## 下载
+
+签名 APK 见 [Releases](https://github.com/mmlswa/sift/releases/latest)，支持 Android 7.0（API 24）及以上。分发包不内置 Key：首次启动可填任意 OpenAI 兼容接口，也可以自己用 `--dart-define` 打包（见「构建与运行」）。
 
 ## 界面
 
@@ -131,7 +141,14 @@ $env:SIFT_MODEL = "deepseek-flash"
 
 当前 `0.7.7`。这一版加入系统语言优先选源、40 + 16 待读队列和触底续抓；保留 0.7.6 的图片自适应、约 30% 双条页和窄屏/大字号适配。详细记录见 [RELEASE-0.7.7.md](app/RELEASE-0.7.7.md)。
 
+## 参与贡献
+
+欢迎 issue 和 PR。动手前先看 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [ROADMAP.md](ROADMAP.md)；第一次参与建议从标着 `good first issue` 的条目开始。每个 PR 都会自动跑 `flutter analyze` 和 `flutter test`。
+
+## 许可
+
+[MIT](LICENSE)。图片与正文版权归原站，本项目只做阅读展示。
+
 ## 关于
 
 Sift 是一个个人项目。界面和交互参考了 [ReadYou](https://github.com/Ashinch/ReadYou)、[Capy Reader](https://github.com/jocmp/capyreader) 和 [Feeder](https://gitlab.com/spacecowboy/Feeder)。如果你也在用 RSS，欢迎在 [Issues](https://github.com/mmlswa/sift/issues) 里提建议。
-
