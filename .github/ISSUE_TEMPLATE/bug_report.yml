@@ -1,0 +1,86 @@
+name: Bug 报告
+description: 抓取、排序、卡片版式、阅读页或打包出现问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请先在 Issues 里搜索一下，可能已经有人报过。
+        涉及界面问题时，附一张截图比描述十行更有效。
+
+  - type: input
+    id: version
+    attributes:
+      label: 版本号
+      description: 设置页底部显示的版本，或 app/pubspec.yaml 里的 version
+      placeholder: 例如 0.7.7+20
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: 设备与系统
+      description: 机型、Android 版本、是否高刷/大字号/深色模式
+      placeholder: 例如 Pixel 7 / Android 15 / 系统字号最大
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 影响模块
+      options:
+        - 源与抓取
+        - 排序与待读队列
+        - 卡片与图片版式
+        - 站内阅读页
+        - 设置与模型调用
+        - 打包与安装
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 冷启动
+        2. 滑到第 N 页
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 截图 / 日志 / 补充信息
+      description: 可以直接拖图片进来；模型相关问题请说明用的是默认 DeepSeek 还是自定义 OpenAI 兼容接口（不要贴 Key）
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索过已有 issue，没有重复
+          required: true
+        - label: 我使用的版本在最新 release 或 main 上仍然存在
+          required: true

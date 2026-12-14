@@ -1,0 +1,54 @@
+name: 功能建议
+description: 想加的功能、想改的交互、想扩的源
+labels: ["enhancement"]
+title: "[Feature] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题
+      description: 先说场景，再说方案。例如「中文源太少，科技类只有三个」
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你设想的做法
+      description: 如果已经想好大概怎么改，写在这里；没想好也可以只写前半部分
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及哪一块
+      options:
+        - 源目录与分类
+        - 排序与待读队列
+        - 卡片与图片版式
+        - 阅读页
+        - 设置与模型
+        - 平台与打包（iOS / F-Droid 等）
+        - 其他
+    validations:
+      required: true
+
+  - type: dropdown
+    id: pr
+    attributes:
+      label: 你愿意自己提交 PR 吗
+      options:
+        - 愿意，我可以试着实现
+        - 愿意，但需要有人指路
+        - 只是提建议，暂时没时间
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我看过 README 的设计取舍和 ROADMAP，没有重复提议
+          required: true
