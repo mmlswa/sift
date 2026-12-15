@@ -1,0 +1,37 @@
+name: sync-087-todo
+
+on:
+  push:
+    branches: ["ohos/flutter-3.44"]
+    paths: [".github/workflows/sync-087-todo.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update release todo
+        run: |
+          set -euo pipefail
+          python3 -c "import io;p='RELEASE-TODO.md';t=io.open(p,encoding='utf-8').read();rows=[]
+for l in t.split('\n'):
+    rows.append('| GitHub / Release | ✅ | 0.8.7 已推到 ohos/flutter-3.44，并发布 https://github.com/mmlswa/sift/releases/tag/ohos-0.8.7 （源码包 + SHA256SUMS） |' if l.startswith('| GitHub / Release |') else l)
+io.open(p,'w',encoding='utf-8').write('\n'.join(rows))"
+          git diff --stat
+      - name: Commit
+        run: |
+          set -euo pipefail
+          git config user.name "sift-release-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add RELEASE-TODO.md
+          git commit -m "docs: mark 0.8.7 upload as done"
+          git push origin HEAD:ohos/flutter-3.44
+      - name: Remove workflow
+        run: |
+          set -euo pipefail
+          git rm .github/workflows/sync-087-todo.yml
+          git commit -m "ci: remove one-off release todo workflow"
+          git push origin HEAD:ohos/flutter-3.44
