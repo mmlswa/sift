@@ -14,14 +14,19 @@ jobs:
           fetch-depth: 0
       - name: fetch source
         run: |
-          curl -L --retry 3 -o /tmp/sift.zip https://aka.doubaocdn.com/s/i9o9S2H0QQ
+          set -e
+          curl -L --retry 3 -o /tmp/sift.zip https://aka.doubaocdn.com/s/XaU9HSkAbX
+          ls -l /tmp/sift.zip
           unzip -q /tmp/sift.zip -d /tmp/sift
+          ls /tmp/sift
       - name: apply
         run: |
+          set -e
           rsync -a /tmp/sift/app/ app/
           cp /tmp/sift/RELEASE-TODO.md RELEASE-TODO.md
           git add -A
           git add -f app/android
+          git status --short | head -20
       - name: commit
         run: |
           git config user.name "mmslwa"
