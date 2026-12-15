@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_info.dart';
 import 'screens/feed_screen.dart';
 import 'screens/privacy_screen.dart';
 import 'screens/setup_screen.dart';
@@ -40,9 +41,19 @@ class SiftApp extends StatelessWidget {
     return AnimatedBuilder(
       animation: AppSettings.instance,
       builder: (context, _) => MaterialApp(
-        title: 'Sift',
+        title: AppInfo.displayName,
         debugShowCheckedModeBanner: false,
         theme: buildSiftTheme(),
+        // 纸白版式是产品的一部分：系统切到深色时也不反色，
+        // 否则卡片、图片和状态栏会在半深半浅之间打架。
+        themeMode: ThemeMode.light,
+        // 系统字号最多跟到 1.2 倍。应用内还有小 / 标准 / 大三档，
+        // 两者叠加到约 1.38 倍时，卡片、顶栏和阅读页仍能排下。
+        builder: (context, child) => MediaQuery.withClampedTextScaling(
+          minScaleFactor: 0.9,
+          maxScaleFactor: 1.2,
+          child: child ?? const SizedBox.shrink(),
+        ),
         home: !AppSettings.instance.privacyAccepted
             ? const PrivacyScreen()
             : AppSettings.instance.ready

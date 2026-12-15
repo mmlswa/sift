@@ -2,15 +2,15 @@
   "string": [
     {
       "name": "module_desc",
-      "value": "Sift 个性化信息流"
+      "value": "Sift 轻读 · 本地优先的 RSS 阅读器"
     },
     {
       "name": "EntryAbility_desc",
-      "value": "Sift 个性化信息流"
+      "value": "Sift 轻读 · 本地优先的 RSS 阅读器"
     },
     {
       "name": "EntryAbility_label",
-      "value": "Sift"
+      "value": "Sift 轻读"
     }
   ]
 }

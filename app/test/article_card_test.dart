@@ -124,11 +124,10 @@ void main() {
     expect(find.textContaining('# 卡片'), findsNothing);
   });
 
-  testWidgets('switches between model summary and source summary',
-      (tester) async {
+  testWidgets('shows the source summary without an AI label', (tester) async {
     final data = item(
-      title: '摘要切换测试',
-      summary: '模型总结：这是一段更短、更适合快速阅读的摘要。',
+      title: '摘要展示测试',
+      summary: '源站摘要：这是一段来自 RSS 的原始描述。',
       rawSummary: '源站摘要：这是一段来自 RSS 的原始描述。',
     );
     AppSettings.instance.debugSetShowModelSummary(true);
@@ -139,12 +138,13 @@ void main() {
       scale: 1.0,
       data: data,
     );
-    expect(find.text('模型总结：这是一段更短、更适合快速阅读的摘要。'), findsOneWidget);
-    expect(find.text('源站摘要：这是一段来自 RSS 的原始描述。'), findsNothing);
-
-    AppSettings.instance.debugSetShowModelSummary(false);
-    await tester.pump();
-    expect(find.text('模型总结：这是一段更短、更适合快速阅读的摘要。'), findsNothing);
     expect(find.text('源站摘要：这是一段来自 RSS 的原始描述。'), findsOneWidget);
+    // 源站摘要不得被标成 AI 摘要。
+    expect(find.text('AI 摘要'), findsNothing);
+  });
+
+  test('a digest item is not marked as AI summary by default', () {
+    final data = item(summary: '源站摘要。', rawSummary: '源站摘要。');
+    expect(data.aiSummary, isFalse);
   });
 }

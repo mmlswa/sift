@@ -1,3 +1,5 @@
+import '../services/typography.dart';
+
 /// 一条个性化信息流内容，字段与后端 DigestOut 对齐。
 ///
 /// 后端已完成排版：`layout` 决定整屏还是紧凑，`pages` 决定哪几条合在一屏。
@@ -18,6 +20,7 @@ class DigestItem {
     this.imageHeight = 0,
     this.rawSummary = '',
     this.sourceName = '',
+    this.aiSummary = false,
     this.evidenceLinks = const [],
     this.keywords = const [],
     this.layout = 'full',
@@ -41,6 +44,11 @@ class DigestItem {
   /// 源站摘要，用于关闭大模型总结时回退。
   final String rawSummary;
   final String sourceName;
+
+  /// 本条摘要是否为模型改写。仅当真正调用过模型时才为 true，
+  /// 用于卡片上的「AI 摘要」标识；源站摘要不标注。
+  final bool aiSummary;
+
   final List<String> evidenceLinks;
   final List<String> keywords;
   final String layout;
@@ -102,6 +110,7 @@ class DigestItem {
         'image_height': imageHeight,
         'raw_summary': rawSummary,
         'source_name': sourceName,
+        'ai_summary': aiSummary,
         'evidence_links': evidenceLinks,
         'keywords': keywords,
         'layout': layout,
@@ -111,19 +120,21 @@ class DigestItem {
 
   factory DigestItem.fromJson(Map<String, dynamic> json) => DigestItem(
         articleId: json['article_id'] as String,
-        personalizedTitle: (json['personalized_title'] ?? '') as String,
-        summary: (json['summary'] ?? '') as String,
+        personalizedTitle: fixApostrophes(
+            (json['personalized_title'] ?? '') as String),
+        summary: fixApostrophes((json['summary'] ?? '') as String),
         recommendationReason: (json['recommendation_reason'] ?? '') as String,
         relevanceScore: (json['relevance_score'] as num?)?.toDouble() ?? 0,
         reliabilityLevel: (json['reliability_level'] ?? 'pending') as String,
-        title: (json['title'] ?? '') as String,
+        title: fixApostrophes((json['title'] ?? '') as String),
         canonicalUrl: (json['canonical_url'] ?? '') as String,
         category: (json['category'] ?? '') as String,
         imageUrl: (json['image_url'] ?? '') as String,
         imageWidth: (json['image_width'] as num?)?.toInt() ?? 0,
         imageHeight: (json['image_height'] as num?)?.toInt() ?? 0,
-        rawSummary: (json['raw_summary'] ?? '') as String,
+        rawSummary: fixApostrophes((json['raw_summary'] ?? '') as String),
         sourceName: (json['source_name'] ?? '') as String,
+        aiSummary: (json['ai_summary'] as bool?) ?? false,
         evidenceLinks: ((json['evidence_links'] as List?) ?? const [])
             .map((e) => e.toString())
             .toList(),
@@ -132,7 +143,7 @@ class DigestItem {
             .toList(),
         layout: (json['layout'] ?? 'full') as String,
         body: ((json['body'] as List?) ?? const [])
-            .map((e) => e.toString())
+            .map((e) => fixApostrophes(e.toString()))
             .toList(),
         publishedAt: json['published_at'] == null
             ? null
@@ -144,9 +155,9 @@ class DigestItem {
           {String layout = 'full'}) =>
       DigestItem(
         articleId: (json['id'] ?? '') as String,
-        personalizedTitle: (json['title'] ?? '') as String,
-        title: (json['title'] ?? '') as String,
-        summary: (json['summary'] ?? '') as String,
+        personalizedTitle: fixApostrophes((json['title'] ?? '') as String),
+        title: fixApostrophes((json['title'] ?? '') as String),
+        summary: fixApostrophes((json['summary'] ?? '') as String),
         recommendationReason: '',
         relevanceScore: 1,
         reliabilityLevel: 'pending',
@@ -155,13 +166,13 @@ class DigestItem {
         imageUrl: (json['image'] ?? '') as String,
         imageWidth: (json['image_width'] as num?)?.toInt() ?? 0,
         imageHeight: (json['image_height'] as num?)?.toInt() ?? 0,
-        rawSummary: (json['summary'] ?? '') as String,
+        rawSummary: fixApostrophes((json['summary'] ?? '') as String),
         sourceName: (json['source'] ?? '') as String,
         keywords: ((json['keywords'] as List?) ?? const [])
             .map((e) => e.toString())
             .toList(),
         body: ((json['body'] as List?) ?? const [])
-            .map((e) => e.toString())
+            .map((e) => fixApostrophes(e.toString()))
             .toList(),
         layout: layout,
       );

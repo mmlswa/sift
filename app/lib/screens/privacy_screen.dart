@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app_info.dart';
 import '../services/settings.dart';
 import '../theme.dart';
+import '../widgets/page_frame.dart';
 
 /// 首启隐私闸门。用户同意前不初始化信息流、不发起网络请求。
 class PrivacyScreen extends StatelessWidget {
@@ -49,7 +50,7 @@ class PrivacyScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: kPaper,
       body: SafeArea(
-        child: Column(
+        child: PageFrame(maxWidth: kFormMaxWidth, child: Column(
           children: [
             Expanded(
               child: SingleChildScrollView(
@@ -57,7 +58,7 @@ class PrivacyScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Sift', style: theme.textTheme.displaySmall),
+                    Text(AppInfo.displayName, style: theme.textTheme.displaySmall),
                     const SizedBox(height: 12),
                     Text(
                       '开始前，请阅读并同意隐私政策。',
@@ -72,13 +73,13 @@ class PrivacyScreen extends StatelessWidget {
                     const SizedBox(height: 28),
                     const _Point(
                       title: '只保存在本机',
-                      body: '模型 API Key、关键词画像、收藏、稍后再看、字号和栏目设置都保存在本机。'
-                          'Android 使用系统 Keystore；HarmonyOS 使用系统 Asset Store 加密存储。',
+                      body: '订阅源、关键词画像、收藏、稍后再看、字号和栏目设置都保存在本机，'
+                          '由系统加密存储保护。',
                     ),
                     const _Point(
                       title: '什么时候联网',
-                      body: '同意后才会拉取你订阅的 RSS、文章正文和封面；配置模型后，'
-                          '候选标题和摘要会发送给你选择的模型服务商，用于排序和摘要。',
+                      body: '同意后才会拉取你订阅的 RSS、文章正文和封面，'
+                          '请求直接发向各订阅源的公开地址，不经过本应用的服务器。',
                     ),
                     const _Point(
                       title: '不收集什么',
@@ -86,13 +87,13 @@ class PrivacyScreen extends StatelessWidget {
                           '不做用户画像上传，不向第三方出售数据。',
                     ),
                     const _Point(
-                      title: 'AI 摘要',
-                      body: '模型改写过的摘要会在卡片上标注“AI 摘要”，可在设置里切回源站摘要。'
-                          'AI 摘要只用于快速浏览，不代表原文或 Sift 的观点。',
+                      title: '摘要来自源站',
+                      body: '卡片上的摘要直接取自订阅源自带的摘要，不由本应用改写。'
+                          '本版本不使用生成式模型，写作与推荐全部在本机完成。',
                     ),
                     const _Point(
                       title: '你的控制',
-                      body: '可在设置里清空内容缓存、重置关键词画像、清除模型 Key；'
+                      body: '可在设置里清空内容缓存、重置关键词画像；'
                           '卸载应用会删除本机数据。',
                     ),
                     const SizedBox(height: 8),
@@ -108,20 +109,21 @@ class PrivacyScreen extends StatelessWidget {
                           ),
                           child: const Text('查看完整隐私政策'),
                         ),
-                        TextButton(
-                          onPressed: () => _openUrl(AppInfo.userAgreementUrl),
-                          style: TextButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            foregroundColor: kAccent,
-                            alignment: Alignment.centerLeft,
+                        if (AppInfo.userAgreementUrl.isNotEmpty)
+                          TextButton(
+                            onPressed: () => _openUrl(AppInfo.userAgreementUrl),
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              foregroundColor: kAccent,
+                              alignment: Alignment.centerLeft,
+                            ),
+                            child: const Text('用户协议'),
                           ),
-                          child: const Text('用户协议'),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '生效日期：2026-12-09 · 版本 ${AppInfo.version}',
+                      '生效日期：${AppInfo.privacyVersion} · 版本 ${AppInfo.version}',
                       style:
                           siftText(size: 11.5, height: 1.6, color: kTertiary),
                     ),
@@ -155,6 +157,7 @@ class PrivacyScreen extends StatelessWidget {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

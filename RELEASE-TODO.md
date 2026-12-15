@@ -1,6 +1,6 @@
 # Sift 国内上架 TODO
 
-> 基线：`0.8.3+23`（Android / HarmonyOS），2026-12-09。
+> 基线：`0.8.6+26`（Android / HarmonyOS），2026-12-14。
 > 目标：国内 Android 主流商店 + 华为 AppGallery。
 > 使用方式：完成一项就把 `[ ]` 改成 `[x]`，并在行尾补 commit / 产物路径。不要回退 versionCode。
 
@@ -8,18 +8,20 @@
 
 | 项目 | 状态 | 说明 |
 | --- | --- | --- |
-| Android 功能 / 测试 | ✅ | 0.8.3，`flutter analyze` 无问题，79 项测试通过 |
+| Android 功能 / 测试 | ✅ | 0.8.6，`flutter analyze` 无问题，88 项测试通过 |
 | Android 商店包 | 🟡 | upload key 已配置，APK 已签名；还缺商店账号、备案、软著 |
-| Android 网络 / 隐私 | ✅ | HTTPS-only、network security config、首启隐私弹窗、可跳过 Key |
-| Android 品牌资源 | ✅ | 自适应图标、512 图标、启动图沿用纸色 |
+| Android 网络 / 隐私 | ✅ | HTTPS-only、network security config、首启隐私弹窗、无需 Key |
+| Android 品牌资源 | ✅ | 自适应图标、512 图标、启动图沿用纸色；label 改「Sift 轻读」 |
 | HarmonyOS 功能 | ✅ | 首页、阅读、设置、外链已在 x64 模拟器验证 |
 | HarmonyOS 安全存储 | ✅ | Asset Store Kit 已在 x64 模拟器跑通保存 / 重启读取 / 清除；无明文 key_store.json |
-| HarmonyOS 商店包 | 🟡 | x64 / arm64 unsigned HAP 可出；签名 `.app` 仍缺华为证书 |
-| 合规材料 | ❌ | 隐私政策/用户协议草案已写；备案、软著、新闻/AI 资质未办 |
-| 商店账号 / 素材 | ❌ | 开发者账号、截图、介绍、分类、客服未准备 |
-| GitHub / Release | ✅ | `ohos/flutter-3.44` 同步 0.8.3；Release `ohos-0.8.3` 含 unsigned HAP |
+| HarmonyOS 视觉 / 宽屏 | ✅ | 0.8.6：宽屏宽度上限、系统字号兜底、深色不反色、墨色主按钮、启动窗口纸色、西文弯引号拉直 |
+| HarmonyOS 商店包 | ✅ | 0.8.6 arm64 `.app` 已签名并上传 AGC，合法性「已达标」 |
+| 合规材料 | 🟡 | 隐私政策改为华为协议服务云托管（协议 ID `2105061217843299712`）；AI 声明不涉及；软著未办 |
+| 商店账号 / 素材 | ✅ | 三张 0.8.3 时期截图已作废，改为 0.8.6 现场 4 张（首页/探索/阅读/设置），1080×1920 |
+| GitHub / Release | 🟡 | `ohos/flutter-3.44` 本地领先 origin，push 仍被网络阻断 |
+| 0.8.7 离线 / 无障碍 | ✅ | 收藏后缓存全文（120 篇 / 3 MB）、阅读页优先读缓存、语义标签补齐；analyze 无问题，95 项测试通过 |
 
-**结论：代码侧 P0 已尽量收口。真正卡提审的是华为发布证书、APP 备案、软著、新闻/AI 资质和各家开发者账号。**
+**结论：6 条审核问题已全部整改；0.8.5 预审前撤审，改用 0.8.6 重出包并重新提交（版本状态「0.8.6 预审中」）。剩余外部依赖：软著（如需）、APP 备案、GitHub 推送。**
 
 ## 1. 0.8.3 已完成（代码侧）
 
@@ -50,10 +52,41 @@
 - [x] **版本升级**：`AppScope/app.json5` 到 `0.8.3` / versionCode `23`。
 - [x] **图标**：`app_icon.png`、`icon.png` 已替换。
 
+## 1.1 0.8.4 已完成（鸿蒙观感迭代）
+
+- [x] **宽屏**：`PageFrame` 给首页 760 / 表单 720 / 阅读 680 的宽度上限，平板与折叠屏展开态不再把单列拉满。
+- [x] **字号**：系统字号夹到 0.9–1.2，与应用内三档叠加后最大约 1.38 倍；新增 `test/layout_resilience_test.dart` 覆盖 1024dp + 1.38 倍。
+- [x] **深色**：固定纸白 `ThemeMode.light`；ArkTS 主窗口与 `SystemChrome` 两处固定状态栏前景色。
+- [x] **组件默认色**：`ColorScheme` primary 收成墨色、secondary 收成强调蓝；主按钮黑底白字 14 圆角，开关、进度条不再出现 M3 默认紫。
+- [x] **启动窗口**：`start_window_background` 改 `#FBFBFD`，消除白闪。
+- [x] **手势区**：浮动提示按 `MediaQuery.padding.bottom` 上抬，不压底部手势条。
+- [x] **文案一致性**：隐私页生效日期改读 `AppInfo.privacyVersion`。
+
+## 1.2 0.8.6 已完成（提交前最后一轮打磨）
+
+- [x] **西文弯引号**：`lib/services/typography.dart` 新增 `fixApostrophes`，把拉丁文里的 U+2018/U+2019 拉直成 `'`（NotoSansSC 只有全角字形，`Xbox’s` 会显示成 `Xbox’ s`），中文 `“ ”` 不动；入口在 `DigestItem.fromJson` / `DigestItem.demo`，正文段落一并处理。
+- [x] **隐私门禁页标题**：写死的 `'Sift'` 改 `AppInfo.displayName`（现显示「Sift 轻读」），删掉「清除模型 Key」文案。
+- [x] **版本号**：`0.8.6+26`（`app_info.dart` / `pubspec.yaml` / `app.json5` 三处一致）。
+- [x] **回归**：`flutter analyze` 无问题；`flutter test` 88 项通过（新增 `typography_test`、`setup_screen_test`）。
+- [x] **AGC 动作**：撤销 0.8.5 审核 → 上传 0.8.6 `.app`（合法性已达标）→ 版本页选包切到 0.8.6 → 删除三张 0.8.3 时期截图、上传四张 1080×1920 新截图 → 保存草稿 → 智能预检通过 → 提交审核（状态「0.8.6 预审中」）。
+- [x] **商店截图**：`dist/shots/{01-home,02-explore,03-read,04-settings}.png`，由模拟器 1256×2760 原图顶部对齐裁 9:16 后缩放。AGC 要求 9:16 且 ≥1080×1920，直接传 1256×2760 会报「图片尺寸不符合要求」。
+- [x] **鸿蒙 0.8.6 提交**：版本状态「0.8.6 预审中」。
+- [ ] **遗留**：软件包管理里仍有一条 996 解析失败记录（0.8.5 早期试包）；GitHub push 未做。
+
+## 1.3 0.8.7 已完成（离线与无障碍）
+
+- [x] **离线全文**：新增 `lib/services/article_cache.dart`；收藏 / 稍后再看后后台补抓正文，阅读页打开先查缓存，抓到的正文顺手落盘。
+- [x] **缓存上限**：120 篇 / 3 MB，按最近使用淘汰，只存文字；设置页显示「离线全文 · N 篇 · X MB」，可单独清理。
+- [x] **阅读页标识**：元信息增加「已缓存全文」，离线打开不再停在「正在补齐全文…」。
+- [x] **无障碍**：返回、收藏、稍后再看、原文、封面、阅读进度补 `Semantics` 中文标签与选中状态；卡片标题标记题层级；顶部栏目切页补 button + selected。
+- [x] **版本**：`0.8.7+27`（`app_info.dart` / `pubspec.yaml` / `app.json5` 三处一致）。
+- [x] **回归**：`flutter analyze` 无问题；`flutter test` 95 项通过（新增 `article_cache_test` 6 项、`reading_screen_test` 1 项）。
+- [ ] **0.8.7 出包**：Android APK 与 HarmonyOS arm64 `.app` 尚未重出，需按 0.8.6 流程重签后再传 AGC。
+
 ## 2. P0 剩余阻断项（外部依赖）
 
-- [ ] **P0-5 HarmonyOS 发布签名**：DevEco 生成 `.p12` + `.csr`，AGC 申请 `.cer` + `.p7b`；在 `Project Structure > Signing Configs` 配置 release，取消自动签名。
-- [ ] **P0-6 HarmonyOS 签名 `.app`**：用 DevEco `Build > Build Hap(s)/APP(s) > Build APP(s)` 出签名 `.app`；AppGallery 不收 unsigned HAP。
+- [x] **P0-5 HarmonyOS 发布签名**：已用 EC（secp256r1）生成 `.p12/.csr`，AGC 个人账号申请发布证书 `sift-release` 和发布 Profile；材料在 `D:\dev\sift-demo\keys\harmony`。AGC APP ID `6917624065513343658`。
+- [x] **P0-6 HarmonyOS 签名 `.app`**：`Sift-0.8.3-ohos-arm64-release.app` 已用 `hap-sign-tool` 签名并通过 `verify-app`；SHA256 `563c97cb3f0bd7f3a2f1c6d9fb9c5090921e8d17209701ebc085ba3e81971e73`。
 - [ ] **P0-8 合规三件套**：APP 备案、隐私政策公网 URL、软著/电子版权证明。
 - [ ] **A5 APP 备案**：通过华为云/阿里云/腾讯云接入商提交；准备包名、公钥、证书 MD5、域名、隐私政策页。**Android keystore 已就绪，可提供签名信息。**
 - [ ] **A4 软著/电子版权**：中国版权保护中心或电子版权认证；名称/简称与上架名称一致。
@@ -103,11 +136,11 @@
 
 ## 6. HarmonyOS 收口与验收
 
-- [ ] **C1 发布签名**：`ohos/build-profile.json5` 的 `signingConfigs` 仍为空；按 AGC 申请 `.p12/.cer/.p7b` 后配置 release。
-- [ ] **C2 签名 `.app`**：arm64 HAP 已能出；还需 DevEco `Build APP(s)` 生成签名 `.app`。
-- [ ] **C6 真机测试**：Mate/Pura 等 HarmonyOS 6/7 真机，arm64 安装、启动、阅读、外链、设置、深色模式、字体缩放、返回手势。
-- [ ] **C7 视觉验收**：图标、启动图、截图、深色模式对比度（正文至少 4.5:1）、无默认 Flutter 图标。
-- [ ] **C8 AGC 应用记录**：创建 HarmonyOS 应用，包名 `com.sift.sift`，分类、年龄分级、发布地区（中国大陆）。
+- [~] **C1 DevEco 签名配置**：发布证书、Profile、`.p12` 已齐，CLI 已签名验证；`ohos/build-profile.json5` 的 `signingConfigs` 仍为空，DevEco 内手动签名可后续补。
+- [x] **C2 签名 `.app`**：arm64 release `.app` 已生成并签名，`verify-app` 通过；路径 `dist\Sift-0.8.3-ohos-arm64-release.app`。
+- [~] **C6 真机测试**：x64 模拟器已完成 0.8.4 走查（首页/阅读/设置/大字号/深色/返回）；Mate/Pura 等 HarmonyOS 6/7 真机的 arm64 安装与回归仍待做。
+- [x] **C7 视觉验收（模拟器）**：图标、启动图纸色、深色不反色、正文墨色对纸白对比度充足、无默认 Flutter 图标；宽屏/折叠屏真机截图待补。
+- [~] **C8 AGC 应用记录**：APP ID `6917624065513343658` 已创建；应用发布记录、分类、年龄分级、发布地区待建。
 - [ ] **C9 材料**：隐私政策 URL、隐私权限说明、软著/电子版权、APP 备案、AI 功能声明、版权证明、客服邮箱。
 - [ ] **C10 上架自检**：上传 `.app` 后跑 AGC 云测试/上架自检，目标“已达标”；再提交审核。
 - [ ] **C11 审核修复**：按驳回项逐条改；保留每次提交的包和审核记录。
@@ -122,7 +155,7 @@
 | vivo 应用商店 | APK | vivo 开放平台 | 备案、版权、隐私 | ☐ |
 | 荣耀应用市场 | APK | 荣耀开发者平台 | 备案、版权、隐私 | ☐ |
 | 应用宝 | APK | 腾讯开放平台 | 备案、版权、隐私 | ☐ |
-| 华为 AppGallery（HarmonyOS） | `.app` | 华为开发者联盟 | 备案、版权、隐私、AI 声明、`.app` 签名 | ☐ |
+| 华为 AppGallery（HarmonyOS） | `.app` | 华为开发者联盟 | 备案、版权、隐私、AI 声明、`.app` 签名 | 🟡 签名材料与 `.app` 已就绪，待备案/软著/隐私 URL/提审 |
 
 > 华为 Android 和 HarmonyOS 可共用开发者账号，但应用记录、包名、签名和审核是分开的。
 
@@ -131,19 +164,19 @@
 ### Android
 
 - [ ] `apksigner verify --print-certs` 显示 upload key 证书，不是 debug。
-- [ ] `aapt dump badging` 的 package=`com.sift.sift`、versionName=`0.8.3`、versionCode=`23`、targetSdk=`36`。
+- [ ] `aapt dump badging` 的 package=`com.sift.sift`、versionName=`0.8.4`、versionCode=`24`、targetSdk=`36`。
 - [ ] 全新安装：先隐私弹窗；拒绝后不请求网络；同意后可跳过 Key 进入本地信息流。
 - [ ] 首页、阅读页、外链、收藏、稍后再看、设置、离线缓存全部可用。
 - [ ] 无 `usesCleartextTraffic=true`，无多余权限，无 API Key 明文日志。
-- [ ] `flutter analyze` 无问题，79 项测试通过。
+- [ ] `flutter analyze` 无问题，83 项测试通过。
 
 ### HarmonyOS
 
 - [ ] 签名 `.app` 可上传 AGC，自检“已达标”。
 - [ ] arm64 真机安装/启动/阅读/外链/设置正常。
 - [x] Asset Store 生效，`key_store.json` 不再出现明文 Key（x64 模拟器已验证保存/重启读取/清除）。
-- [ ] 无 `SIFT_LOCAL`，生产配置可用。
-- [ ] 深色模式、字体缩放、返回手势、隐私弹窗正常。
+- [x] 无 `SIFT_LOCAL`，生产配置可用（release 构建不含演示开关）。
+- [x] 深色模式、字体缩放、返回手势、隐私弹窗正常（x64 模拟器 0.8.4 走查）。
 
 ### 合规
 
@@ -162,7 +195,32 @@
 
 **关键路径不是写代码，是软著、APP 备案和新闻/AI 资质。** 这三项第一周就要启动，否则技术做完也会卡在提审。
 
-## 10. 0.8.3 交付物索引
+## 10. 0.8.4 交付物索引
+
+| 产物 | 路径 | 字节 | SHA256 |
+| --- | --- | --- | --- |
+| HarmonyOS x64 debug | `dist/Sift-0.8.4-ohos-x64-debug.hap` | 126,832,046 | `8482117E68DB719543FC548C426BBD7621A02EE28DD2C98A9C8AFBDE459B0E1C` |
+| HarmonyOS x64 release | `dist/Sift-0.8.4-ohos-x64-release.hap` | 29,140,354 | `D50090FEF4A4108090E1B205910D2DC3C3F7782DE85D6F0BCCFB1C8018A5C3BF` |
+| HarmonyOS arm64 release | `dist/Sift-0.8.4-ohos-arm64-release.hap` | 26,578,449 | `3B015089550172866E29A03A2BB1EA791AE9F6C5FD352BFC028E9716E18BDD08` |
+
+- 发布说明：`app/RELEASE-0.8.4.md`、`app/RELEASE-0.8.4-ohos.md`
+- 运行验证：`app/docs/ohos-runtime-verification.md`
+- 签名 `.app`：0.8.3 的 `.app` 不能复用，需在 DevEco 用同一发布证书对 0.8.4 重新 `Build APP(s)`。
+- Android：本轮未重出 APK；重出时版本自动为 `0.8.4+24`。
+
+## 10. 0.8.6 交付物索引
+
+| 产物 | 路径 | 字节 | SHA256 |
+| --- | --- | --- | --- |
+| HarmonyOS arm64 release `.app`（已传 AGC） | `dist/Sift-0.8.6-ohos-arm64-release.app` | 12,884,851 | `189569F5DE59FEDA21F4C5041CE330183C8CAD556864C97AC24083F488E058B2` |
+| HarmonyOS arm64 release HAP（签名前） | `dist/Sift-0.8.6-ohos-arm64-release-unsigned.hap` | 25,644,166 | 见文件 |
+| HarmonyOS x64 debug（演示数据） | `dist/Sift-0.8.6-ohos-x64-debug.hap` | 126,842,143 | `6D16ABB2E2C124C4937F1547E8A0E6F8ECF27BCA1F5AFE87F46A7A2E895382EB` |
+| 商店截图（1080×1920） | `dist/shots/01-home.png` … `04-settings.png` | 0.35–1.0 MB | 见目录 |
+
+- 发布说明：`app/RELEASE-0.8.6.md`
+- `.app` 结构：内层 HAP 必须命名 `entry-default.hap`，与 `pack.info`、`pac.json` 一起 `app_packing_tool --mode app`，否则 AGC 报 996「软件包解析失败」。
+
+## 10.1 0.8.3 交付物索引
 
 | 产物 | 路径 | 字节 | SHA256 |
 | --- | --- | --- | --- |

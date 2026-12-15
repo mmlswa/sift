@@ -16,19 +16,18 @@
   <a href="https://flutter.dev"><img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white&style=flat-square"></a>
   <a href="https://developer.android.com"><img alt="Android" src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white&style=flat-square"></a>
   <img alt="HarmonyOS" src="https://img.shields.io/badge/HarmonyOS-Flutter--OH%203.44-5F6F57?style=flat-square">
-  <a href="RELEASE-0.8.3.md"><img alt="Version" src="https://img.shields.io/badge/version-0.8.3-5F6F57?style=flat-square"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-79%20passed-5F6F57?style=flat-square">
+  <a href="RELEASE-0.8.7.md"><img alt="Version" src="https://img.shields.io/badge/version-0.8.7-5F6F57?style=flat-square"></a>
+  <img alt="Tests" src="https://img.shields.io/badge/tests-95%20passed-5F6F57?style=flat-square">
 </p>
 
 <p align="center">
-  <a href="https://github.com/mmlswa/sift/releases/tag/ohos-0.8.3">下载 HarmonyOS HAP</a> ·
+  <a href="RELEASE-0.8.7.md">0.8.7 更新</a> ·
   <a href="docs/ohos-plugin-audit.md">鸿蒙插件审计</a> ·
   <a href="docs/ohos-runtime-verification.md">鸿蒙运行验证</a> ·
-  <a href="RELEASE-0.8.3.md">0.8.3 更新</a> ·
-  <a href="RELEASE-0.8.3-ohos.md">鸿蒙构建说明</a>
+  <a href="RELEASE-0.8.6.md">0.8.6 提审记录</a>
 </p>
 
-> 当前分支：`ohos/flutter-3.44`。Android 0.8.3 已使用 upload key 签名；HarmonyOS 已升级到 0.8.3，提供 x64 / arm64 未签名 HAP，Asset Store Kit 加密保存模型 Key 已在 x64 模拟器跑通保存/重启读取/清除，正式 `.app` 仍需华为发布证书。
+> 当前分支：`ohos/flutter-3.44`。0.8.7 补两块「用起来才知道缺」的地方：收藏/稍后再看的内容会在后台缓存全文，断网也能读；返回、收藏、封面、阅读进度都补了中文语义标签，读屏不再只念「按钮」。
 
 ## 界面
 
@@ -82,6 +81,8 @@ RSS 没死，只是大多数阅读器把“未读”变成了另一种工作。S
 - **触底续抓**：剩余不足约 8 页时自动补 12 + 6 条，按文章 ID 去重后追加；当前阅读位置不跳。
 - **候选池先覆盖再排序**：每个领域、每个已抓取来源先留代表，再按分数补齐，避免小领域在模型前被淘汰。
 - **站内阅读**：正文抓取成功就直接读；失败保留摘要和原文入口。
+- **离线全文**：收藏 / 稍后再看时后台补抓正文，读过一遍的文章也会留一份；上限 120 篇 / 3 MB，按最近使用淘汰，设置里可一键清空。
+- **无障碍**：返回、收藏、稍后再看、封面、阅读进度都有中文语义标签，卡片标题标为标题层级，读屏可以按标题跳读。
 - **收藏 / 稍后再看**：左右滑或点卡片底部按钮，状态存在本机。
 - **首页摘要**：可切换 AI 摘要 / 源站摘要；AI 摘要带明确标识，模型失败时保留本地内容。
 - **图片自适应**：按宽高比、清晰度选择大图或侧图；图片失败自动收缩成快讯。
@@ -151,12 +152,12 @@ hdc install -r ohos\entry\build\default\outputs\default\entry-default-unsigned.h
 hdc shell aa start -a EntryAbility -b com.sift.sift
 ```
 
-0.8.3 HAP 产物：
+0.8.4 HAP 产物：
 
-- 包名 `com.sift.sift`，版本 `0.8.3` / versionCode `23`
-- `dist/Sift-0.8.3-ohos-x64-debug.hap`：x64 模拟器验证包，未签名，带 `SIFT_LOCAL`
-- `dist/Sift-0.8.3-ohos-x64-release.hap` / `dist/Sift-0.8.3-ohos-arm64-release.hap`：release 构建，未签名
-- 正式上架需要华为发布证书 `.p12/.cer/.p7b`，用 DevEco `Build APP(s)` 生成签名 `.app`
+- 包名 `com.sift.sift`，版本 `0.8.4` / versionCode `24`
+- `dist/Sift-0.8.4-ohos-x64-debug.hap`：x64 模拟器验证包，未签名，带 `SIFT_LOCAL`
+- `dist/Sift-0.8.4-ohos-x64-release.hap` / `dist/Sift-0.8.4-ohos-arm64-release.hap`：release 构建，未签名
+- 正式上架需要华为发布证书 `.p12/.cer/.p7b`，用 DevEco `Build APP(s)` 重新生成签名 `.app`（0.8.3 的 `.app` 不能直接复用）
 
 ## 构建与运行（Android）
 
@@ -189,9 +190,9 @@ flutter test
 当前结果：
 
 - `flutter analyze`：No issues found
-- `flutter test`：79 个测试通过
+- `flutter test`：83 个测试通过
 
-覆盖源目录、标题分析、去重、候选池覆盖、系统语言选源/排序、分页、图片尺寸/提取、卡片布局、连续流版式切分、阅读页回退和鸿蒙插件替换后的回归。
+覆盖源目录、标题分析、去重、候选池覆盖、系统语言选源/排序、分页、图片尺寸/提取、卡片布局、连续流版式切分、阅读页回退、宽屏与大字号布局韧性，以及鸿蒙插件替换后的回归。
 
 ## 目录
 

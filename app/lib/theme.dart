@@ -41,11 +41,28 @@ TextStyle siftText({
     );
 
 ThemeData buildSiftTheme() {
+  // fromSeed 会给按钮和进度条配一个带色相的 primary，在纸白页面里很跳。
+  // 这里直接把 primary 收成墨色、secondary 收成唯一的强调蓝，
+  // 组件默认色就跟版式规则一致了。
+  final scheme = ColorScheme.fromSeed(
+    seedColor: kInk,
+    brightness: Brightness.light,
+  ).copyWith(
+    primary: kInk,
+    onPrimary: Colors.white,
+    primaryContainer: kInk,
+    onPrimaryContainer: Colors.white,
+    secondary: kAccent,
+    onSecondary: Colors.white,
+    surface: kPaper,
+    onSurface: kInk,
+    outline: kHairline,
+  );
+
   final base = ThemeData(
     useMaterial3: true,
     fontFamily: kFont,
-    colorScheme:
-        ColorScheme.fromSeed(seedColor: kInk, brightness: Brightness.light),
+    colorScheme: scheme,
     scaffoldBackgroundColor: kPaper,
   );
 
@@ -63,6 +80,25 @@ ThemeData buildSiftTheme() {
           height: 1.2,
           spacing: 1.6,
           color: kTertiary),
+    ),
+    // 主按钮用墨色实心、14 的圆角；胶囊按钮太 Material，和卡片圆角也不搭。
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: kInk,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: kInk.withValues(alpha: 0.3),
+        disabledForegroundColor: Colors.white,
+        minimumSize: const Size(0, 50),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: siftText(
+            size: 16, weight: FontWeight.w600, height: 1.2),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: kAccent,
+        textStyle: siftText(size: 15, height: 1.3),
+      ),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: Colors.white,

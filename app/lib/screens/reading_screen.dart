@@ -4,9 +4,11 @@ import 'dart:ui' show ImageFilter;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/digest_item.dart';
+import '../services/article_cache.dart';
 import '../services/article_reader.dart';
 import '../services/library_store.dart';
 import '../theme.dart';
+import '../widgets/page_frame.dart';
 
 /// 阅读页：把内置内容完整读出来。
 ///
@@ -38,6 +40,9 @@ class _ReadingScreenState extends State<ReadingScreen> {
   bool _loadingFull = false;
   bool _fullTried = false;
 
+  /// 当前正文来自离线缓存，用来在标题栏下面标一句「已缓存」。
+  bool _fromCache = false;
+
   DigestItem get item => widget.item;
 
   int get _readingMinutes {
@@ -56,7 +61,29 @@ class _ReadingScreenState extends State<ReadingScreen> {
         _later = LibraryStore.instance.isLater(item.articleId);
       });
     });
-    if (_needsFullText) _loadFullText();
+    if (_needsFullText) _restoreBody();
+  }
+
+  /// 先看离线缓存，再看要不要联网补全文。
+  ///
+  /// 缓存命中就不再请求原文，地铁里、飞机上打开也是完整的；没命中时，
+  /// 内置正文够长就直接用它，只有「只有摘要」的内容才值得多抓一次。
+  Future<void> _restoreBody() async {
+    final cached = await ArticleCache.instance.read(item.articleId);
+    if (!mounted) return;
+    if (cached != null && cached.isNotEmpty) {
+      setState(() {
+        _fullBody = cached;
+        _fromCache = true;
+        _fullTried = true;
+      });
+      return;
+    }
+    if (_needsFullText) {
+      await _loadFullText();
+    } else {
+      await ArticleCache.instance.write(item.articleId, _bodyWithoutLead());
+    }
   }
 
   bool get _needsFullText =>
@@ -111,6 +138,10 @@ class _ReadingScreenState extends State<ReadingScreen> {
       _loadingFull = false;
       _fullTried = true;
     });
+    // 抓到的正文顺手落盘，下次打开就不用再看网络脸色。
+    if (cleaned.isNotEmpty) {
+      await ArticleCache.instance.write(item.articleId, cleaned);
+    }
   }
 
   List<String> _visibleBody() {
@@ -122,154 +153,176 @@ class _ReadingScreenState extends State<ReadingScreen> {
   Widget build(BuildContext context) {
     final hasImage = item.imageUrl.isNotEmpty;
     final body = _visibleBody();
+    // 封面跟着可用宽度走：手机上仍是 260，宽屏上封顶 340，
+    // 不让一张图占掉大半个平板屏幕。
+    final width = MediaQuery.sizeOf(context).width;
+    final coverHeight =
+        (width.clamp(0.0, kReadingMaxWidth) * 0.62).clamp(220.0, 340.0);
 
     return Scaffold(
       backgroundColor: kPaper,
-      bottomNavigationBar: _BottomBar(
-        saved: _saved,
-        later: _later,
-        onSave: widget.onSave == null ? null : _save,
-        onLater: widget.onLater == null ? null : _addLater,
-        onOriginal: () => _openOriginal(context),
-      ),
+      bottomNavigationBar: PageFrame(
+          maxWidth: kReadingMaxWidth,
+          shrinkWrapHeight: true,
+          child: _BottomBar(
+            saved: _saved,
+            later: _later,
+            onSave: widget.onSave == null ? null : _save,
+            onLater: widget.onLater == null ? null : _addLater,
+            onOriginal: () => _openOriginal(context),
+          )),
       body: SafeArea(
-        child: Column(
-          children: [
-            _TopBar(
-                title:
-                    item.category.isEmpty ? '阅读' : item.category.toUpperCase()),
-            // 阅读进度只做一条很轻的线，不抢正文的注意力。
-            SizedBox(
-              height: 2,
-              child: LinearProgressIndicator(
-                value: _progress,
-                minHeight: 2,
-                backgroundColor: Colors.transparent,
-                color: kInk.withValues(alpha: 0.22),
-              ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                controller: _scroll,
-                padding: EdgeInsets.zero,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (hasImage) ...[
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        height: 260,
-                        width: double.infinity,
-                        child: _CoverImage(url: item.imageUrl),
-                      ),
-                      const SizedBox(height: 26),
-                    ] else
-                      const SizedBox(height: 26),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            [
-                              item.category,
-                              item.sourceName,
-                              '约 $_readingMinutes 分钟',
-                            ].where((e) => e.isNotEmpty).join(' · '),
-                            style: siftText(
-                              size: 11,
-                              weight: FontWeight.w600,
-                              spacing: 1.4,
-                              color: kTertiary,
-                              height: 1.2,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            item.personalizedTitle.isEmpty
-                                ? item.title
-                                : item.personalizedTitle,
-                            style: siftText(
-                                size: 32,
-                                damp: 0.5,
-                                weight: FontWeight.w700,
-                                height: 1.18,
-                                spacing: -0.9),
-                          ),
-                          const SizedBox(height: 20),
-                          if (item.summary.isNotEmpty)
-                            Text(
-                              item.summary,
-                              style: siftText(
-                                  size: 19,
-                                  height: 1.55,
-                                  spacing: -0.2,
-                                  color: kSecondary),
-                            ),
-                          const SizedBox(height: 26),
-                          Container(height: 1, color: kHairline),
-                          const SizedBox(height: 26),
-                          if (_loadingFull && body.isEmpty)
-                            Row(
-                              children: [
-                                const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 1.5, color: kTertiary),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  '正在补齐全文…',
-                                  style: siftText(size: 15, color: kTertiary),
-                                ),
-                              ],
-                            )
-                          else
-                            for (final paragraph in body) ...[
-                              Text(
-                                paragraph,
-                                style: siftText(size: 17, height: 1.85),
-                              ),
-                              const SizedBox(height: 22),
-                            ],
-                          if (!_loadingFull && body.isEmpty)
-                            Text(
-                              '这条内容只抓到了摘要，点下面的原文看全文。',
-                              style: siftText(
-                                  size: 17, height: 1.85, color: kSecondary),
-                            ),
-                          if (!_loadingFull &&
-                              body.isEmpty &&
-                              _fullTried &&
-                              item.canonicalUrl.isNotEmpty)
-                            TextButton(
-                              onPressed: _loadFullText,
-                              style: TextButton.styleFrom(
-                                foregroundColor: kAccent,
-                                padding: EdgeInsets.zero,
-                                minimumSize: const Size(0, 40),
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              child: Text('重新抓取全文',
-                                  style: siftText(size: 14, color: kAccent)),
-                            ),
-                          const SizedBox(height: 10),
-                          Container(height: 1, color: kHairline),
-                          const SizedBox(height: 16),
-                          Text(
-                            item.sourceName,
-                            style: siftText(size: 13, color: kTertiary),
-                          ),
-                          const SizedBox(height: 24),
-                        ],
-                      ),
+        child: PageFrame(
+          maxWidth: kReadingMaxWidth,
+          child: Column(
+            children: [
+              _TopBar(
+                  title: item.category.isEmpty
+                      ? '阅读'
+                      : item.category.toUpperCase()),
+              // 阅读进度只做一条很轻的线，不抢正文的注意力。
+              // 进度条自带语义值，这里换成中文并补充百分比，读屏能直接念出来。
+              Semantics(
+                container: true,
+                label: '阅读进度',
+                value: '${(_progress * 100).round()}%',
+                child: ExcludeSemantics(
+                  child: SizedBox(
+                    height: 2,
+                    child: LinearProgressIndicator(
+                      value: _progress,
+                      minHeight: 2,
+                      backgroundColor: Colors.transparent,
+                      color: kInk.withValues(alpha: 0.22),
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ],
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: _scroll,
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (hasImage) ...[
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          height: coverHeight,
+                          width: double.infinity,
+                          child: _CoverImage(url: item.imageUrl),
+                        ),
+                        const SizedBox(height: 26),
+                      ] else
+                        const SizedBox(height: 26),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              [
+                                item.category,
+                                item.sourceName,
+                                '约 $_readingMinutes 分钟',
+                                if (_fromCache) '已缓存全文',
+                              ].where((e) => e.isNotEmpty).join(' · '),
+                              style: siftText(
+                                size: 11,
+                                weight: FontWeight.w600,
+                                spacing: 1.4,
+                                color: kTertiary,
+                                height: 1.2,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              item.personalizedTitle.isEmpty
+                                  ? item.title
+                                  : item.personalizedTitle,
+                              style: siftText(
+                                  size: 32,
+                                  damp: 0.5,
+                                  weight: FontWeight.w700,
+                                  height: 1.18,
+                                  spacing: -0.9),
+                            ),
+                            const SizedBox(height: 20),
+                            if (item.summary.isNotEmpty)
+                              Text(
+                                item.summary,
+                                style: siftText(
+                                    size: 19,
+                                    height: 1.55,
+                                    spacing: -0.2,
+                                    color: kSecondary),
+                              ),
+                            const SizedBox(height: 26),
+                            Container(height: 1, color: kHairline),
+                            const SizedBox(height: 26),
+                            if (_loadingFull && body.isEmpty)
+                              Row(
+                                children: [
+                                  const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 1.5, color: kTertiary),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    '正在补齐全文…',
+                                    style: siftText(size: 15, color: kTertiary),
+                                  ),
+                                ],
+                              )
+                            else
+                              for (final paragraph in body) ...[
+                                Text(
+                                  paragraph,
+                                  style: siftText(size: 17, height: 1.85),
+                                ),
+                                const SizedBox(height: 22),
+                              ],
+                            if (!_loadingFull && body.isEmpty)
+                              Text(
+                                '这条内容只抓到了摘要，点下面的原文看全文。',
+                                style: siftText(
+                                    size: 17, height: 1.85, color: kSecondary),
+                              ),
+                            if (!_loadingFull &&
+                                body.isEmpty &&
+                                _fullTried &&
+                                item.canonicalUrl.isNotEmpty)
+                              TextButton(
+                                onPressed: _loadFullText,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: kAccent,
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: const Size(0, 40),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: Text('重新抓取全文',
+                                    style: siftText(size: 14, color: kAccent)),
+                              ),
+                            const SizedBox(height: 10),
+                            Container(height: 1, color: kHairline),
+                            const SizedBox(height: 16),
+                            Text(
+                              item.sourceName,
+                              style: siftText(size: 13, color: kTertiary),
+                            ),
+                            const SizedBox(height: 24),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -289,11 +342,13 @@ class _ReadingScreenState extends State<ReadingScreen> {
     if (uri == null ||
         !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       if (!context.mounted) return;
+      final bottom = MediaQuery.paddingOf(context).bottom;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(
-            content: Text('打不开原文链接，检查一下网络'),
-            behavior: SnackBarBehavior.floating));
+        ..showSnackBar(SnackBar(
+            content: const Text('打不开原文链接，检查一下网络'),
+            behavior: SnackBarBehavior.floating,
+            margin: EdgeInsets.fromLTRB(16, 0, 16, 12 + bottom)));
     }
   }
 }
@@ -368,21 +423,28 @@ class _BarAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = active ? kInk : kSecondary;
-    return TextButton(
-      onPressed: onTap,
-      style: TextButton.styleFrom(
-        foregroundColor: color,
-        shape: const RoundedRectangleBorder(),
-        minimumSize: const Size(0, 56),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 20, color: color),
-          const SizedBox(height: 2),
-          Text(label, style: siftText(size: 11, color: color, height: 1.1)),
-        ],
+    // 图标 + 小字按钮在外面看很清楚，读屏需要一句完整的话和「已选中」状态。
+    return Semantics(
+      button: true,
+      selected: active,
+      label: label,
+      excludeSemantics: true,
+      child: TextButton(
+        onPressed: onTap,
+        style: TextButton.styleFrom(
+          foregroundColor: color,
+          shape: const RoundedRectangleBorder(),
+          minimumSize: const Size(0, 56),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 20, color: color),
+            const SizedBox(height: 2),
+            Text(label, style: siftText(size: 11, color: color, height: 1.1)),
+          ],
+        ),
       ),
     );
   }
@@ -399,10 +461,16 @@ class _TopBar extends StatelessWidget {
       height: 52,
       child: Row(
         children: [
-          IconButton(
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: kInk),
-            splashRadius: 22,
+          Semantics(
+            button: true,
+            label: '返回',
+            excludeSemantics: true,
+            child: IconButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: kInk),
+              splashRadius: 22,
+              tooltip: '返回',
+            ),
           ),
           Expanded(
             child: Text(
@@ -431,30 +499,36 @@ class _CoverImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = _provider;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // 背景只负责填满，不裁掉前景信息图。
-        ImageFiltered(
-          imageFilter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: Image(
-            image: provider,
-            fit: BoxFit.cover,
-            color: Colors.black.withValues(alpha: 0.20),
-            colorBlendMode: BlendMode.darken,
-            errorBuilder: (_, __, ___) =>
-                const ColoredBox(color: Color(0xFFE8E8EA)),
+    return Semantics(
+      image: true,
+      label: '文章封面',
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // 背景只负责填满，不裁掉前景信息图。
+          ImageFiltered(
+            imageFilter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: Image(
+              image: provider,
+              fit: BoxFit.cover,
+              excludeFromSemantics: true,
+              color: Colors.black.withValues(alpha: 0.20),
+              colorBlendMode: BlendMode.darken,
+              errorBuilder: (_, __, ___) =>
+                  const ColoredBox(color: Color(0xFFE8E8EA)),
+            ),
           ),
-        ),
-        Center(
-          child: Image(
-            image: provider,
-            fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) =>
-                const ColoredBox(color: Color(0xFFF0F0F2)),
+          Center(
+            child: Image(
+              image: provider,
+              fit: BoxFit.contain,
+              excludeFromSemantics: true,
+              errorBuilder: (_, __, ___) =>
+                  const ColoredBox(color: Color(0xFFF0F0F2)),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

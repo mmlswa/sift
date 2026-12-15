@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../models/digest_item.dart';
 import '../services/library_store.dart';
 import '../theme.dart';
+import '../widgets/page_frame.dart';
 import 'reading_screen.dart';
 
 /// 收藏与稍后再看。
@@ -70,56 +71,65 @@ class _LibraryScreenState extends State<LibraryScreen>
     return Scaffold(
       backgroundColor: kPaper,
       body: SafeArea(
-        child: Column(
-          children: [
-            SizedBox(
-              height: 56,
-              child: Row(
-                children: [
-                  IconButton(
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.arrow_back_ios_new,
-                        size: 18, color: kInk),
-                    splashRadius: 22,
-                  ),
-                  Expanded(
-                    child: Text(
-                      '阅读库',
-                      textAlign: TextAlign.center,
-                      style: siftText(
-                          size: 15, weight: FontWeight.w600, height: 1.2),
+        child: PageFrame(
+          maxWidth: kFormMaxWidth,
+          child: Column(
+            children: [
+              SizedBox(
+                height: 56,
+                child: Row(
+                  children: [
+                    Semantics(
+                      button: true,
+                      label: '返回',
+                      excludeSemantics: true,
+                      child: IconButton(
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        icon: const Icon(Icons.arrow_back_ios_new,
+                            size: 18, color: kInk),
+                        splashRadius: 22,
+                        tooltip: '返回',
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 48),
-                ],
+                    Expanded(
+                      child: Text(
+                        '阅读库',
+                        textAlign: TextAlign.center,
+                        style: siftText(
+                            size: 15, weight: FontWeight.w600, height: 1.2),
+                      ),
+                    ),
+                    const SizedBox(width: 48),
+                  ],
+                ),
               ),
-            ),
-            TabBar(
-              controller: _tabs,
-              labelColor: kInk,
-              unselectedLabelColor: kTertiary,
-              indicatorColor: kInk,
-              indicatorSize: TabBarIndicatorSize.label,
-              dividerColor: Colors.transparent,
-              labelStyle:
-                  siftText(size: 15, weight: FontWeight.w600, height: 1.2),
-              unselectedLabelStyle: siftText(size: 15, height: 1.2),
-              tabs: [
-                Tab(text: '收藏 ${_store.savedCount}'),
-                Tab(text: '稍后再看 ${_store.laterCount}'),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Expanded(
-              child: TabBarView(
+              TabBar(
                 controller: _tabs,
-                children: [
-                  _buildList(_store.savedItems, 0),
-                  _buildList(_store.laterItems, 1),
+                labelColor: kInk,
+                unselectedLabelColor: kTertiary,
+                indicatorColor: kInk,
+                indicatorSize: TabBarIndicatorSize.label,
+                dividerColor: Colors.transparent,
+                labelStyle:
+                    siftText(size: 15, weight: FontWeight.w600, height: 1.2),
+                unselectedLabelStyle: siftText(size: 15, height: 1.2),
+                tabs: [
+                  Tab(text: '收藏 ${_store.savedCount}'),
+                  Tab(text: '稍后再看 ${_store.laterCount}'),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: 6),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabs,
+                  children: [
+                    _buildList(_store.savedItems, 0),
+                    _buildList(_store.laterItems, 1),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

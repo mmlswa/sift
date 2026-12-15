@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../models/digest_item.dart';
+import '../services/article_cache.dart';
 import '../services/feed_layout.dart';
 import '../services/explore.dart';
 import '../services/local_feed.dart';
@@ -12,6 +13,7 @@ import '../services/profile_store.dart';
 import '../services/settings.dart';
 import '../theme.dart';
 import '../widgets/article_card.dart';
+import '../widgets/page_frame.dart';
 import '../widgets/swipe_card.dart';
 import 'reading_screen.dart';
 import 'settings_screen.dart';
@@ -284,6 +286,8 @@ class _FeedScreenState extends State<FeedScreen> {
 
   void _toast(String text) {
     if (!mounted) return;
+    // 鸿蒙底部是手势条，浮动提示再往上抬一段，别压住回桌面的操作。
+    final bottom = MediaQuery.paddingOf(context).bottom;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -291,6 +295,7 @@ class _FeedScreenState extends State<FeedScreen> {
           content: Text(text,
               style: siftText(size: 13, color: Colors.white, height: 1.4)),
           behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(16, 0, 16, 12 + bottom),
           duration: const Duration(milliseconds: 1500),
           backgroundColor: const Color(0xFF232323),
         ),
@@ -303,14 +308,21 @@ class _FeedScreenState extends State<FeedScreen> {
 
   Future<void> _save(DigestItem item) async {
     final added = await LibraryStore.instance.save(item);
-    if (added) await _feedback(item, 'save');
+    if (added) {
+      await _feedback(item, 'save');
+      // 收藏了却打不开最难受：先在后台把正文存一份，联网时补抓。
+      unawaited(ArticleCache.instance.prime(item));
+    }
     if (mounted) setState(() {});
     _toast(added ? '已收藏，会多推这类内容' : '已经在收藏里了');
   }
 
   Future<void> _readLater(DigestItem item) async {
     final added = await LibraryStore.instance.later(item);
-    if (added) await _feedback(item, 'read_later');
+    if (added) {
+      await _feedback(item, 'read_later');
+      unawaited(ArticleCache.instance.prime(item));
+    }
     if (mounted) setState(() {});
     _toast(added ? '已加入稍后再看' : '已经在稍后再看里了');
   }
@@ -460,7 +472,11 @@ class _FeedScreenState extends State<FeedScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(body: SafeArea(child: _buildBody()));
+    // 宽屏（鸿蒙平板 / 折叠屏展开）上把信息流收在 760 以内并居中，
+    // 手机上宽度本来就不够，这层不起作用。
+    return Scaffold(
+      body: SafeArea(child: PageFrame(child: _buildBody())),
+    );
   }
 
   Widget _buildBody() {
@@ -615,7 +631,8 @@ class _FeedScreenState extends State<FeedScreen> {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: _buildCard(tab, slot.items[0], FeedCardVariant.brief)),
+          Expanded(
+              child: _buildCard(tab, slot.items[0], FeedCardVariant.brief)),
           const SizedBox(width: 14),
           Expanded(
             child: Container(
@@ -623,8 +640,7 @@ class _FeedScreenState extends State<FeedScreen> {
               decoration: const BoxDecoration(
                 border: Border(left: BorderSide(color: kHairline)),
               ),
-              child:
-                  _buildCard(tab, slot.items[1], FeedCardVariant.brief),
+              child: _buildCard(tab, slot.items[1], FeedCardVariant.brief),
             ),
           ),
         ],
@@ -727,30 +743,37 @@ class _TabLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        height: 56,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.only(top: 3),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: active ? kInk : Colors.transparent,
-              width: 2,
+    // 顶部两个栏目本质是标签页，读屏要能念出「推荐 / 探索」和当前选中项。
+    return Semantics(
+      button: true,
+      selected: active,
+      label: text,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          height: 56,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.only(top: 3),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: active ? kInk : Colors.transparent,
+                width: 2,
+              ),
             ),
           ),
-        ),
-        child: Text(
-          text,
-          style: siftText(
-            size: 18,
-            weight: active ? FontWeight.w700 : FontWeight.w400,
-            spacing: -0.2,
-            color: active ? kInk : kTertiary,
-            height: 1.2,
+          child: Text(
+            text,
+            style: siftText(
+              size: 18,
+              weight: active ? FontWeight.w700 : FontWeight.w400,
+              spacing: -0.2,
+              color: active ? kInk : kTertiary,
+              height: 1.2,
+            ),
           ),
         ),
       ),

@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app_info.dart';
 import '../models/model_config.dart';
+import '../services/article_cache.dart';
 import '../services/feed_cache.dart';
 import '../services/key_store.dart';
 import '../services/keyword_library.dart';
@@ -12,6 +13,7 @@ import '../services/profile_store.dart';
 import '../services/settings.dart';
 import '../services/sources.dart';
 import '../theme.dart';
+import '../widgets/page_frame.dart';
 import 'library_screen.dart';
 
 /// 设置：服务状态、模型、字号、默认栏目、关键词画像、缓存。
@@ -35,6 +37,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _categoryCount = 0;
   int _savedCount = 0;
   int _laterCount = 0;
+  int _offlineCount = 0;
+  String _offlineSize = '0 KB';
   bool _loading = true;
   String? _error;
 
@@ -83,6 +87,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await KeywordLibrary.instance.load();
       await ProfileStore.instance.load();
       await LibraryStore.instance.load();
+      await ArticleCache.instance.load();
       if (!mounted) return;
       setState(() {
         _doc = doc;
@@ -93,6 +98,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _categoryCount = sources.sources.map((e) => e.category).toSet().length;
         _savedCount = LibraryStore.instance.savedCount;
         _laterCount = LibraryStore.instance.laterCount;
+        _offlineCount = ArticleCache.instance.count;
+        _offlineSize = ArticleCache.instance.sizeLabel;
         _loading = false;
         _error = doc == null ? '还没有生成内容库，回到信息流刷新一次。' : null;
       });
@@ -158,6 +165,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       icon: Icon(
                           obscure ? Icons.visibility_off : Icons.visibility),
                       onPressed: () => setDialogState(() => obscure = !obscure),
+                      tooltip: obscure ? '显示密钥' : '隐藏密钥',
                     ),
                   ),
                 ),
@@ -221,6 +229,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
           content:
               Text('已清空本地内容缓存', style: siftText(size: 13, color: Colors.white)),
           behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(
+              16, 0, 16, 12 + MediaQuery.paddingOf(context).bottom),
+          backgroundColor: const Color(0xFF232323),
+        ),
+      );
+  }
+
+  /// 清掉离线正文，只影响「不联网也能读」的那份副本，收藏条目还在。
+  Future<void> _clearOffline() async {
+    await ArticleCache.instance.clear();
+    if (!mounted) return;
+    setState(() {
+      _offlineCount = ArticleCache.instance.count;
+      _offlineSize = ArticleCache.instance.sizeLabel;
+    });
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content:
+              Text('已清理离线全文', style: siftText(size: 13, color: Colors.white)),
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(
+              16, 0, 16, 12 + MediaQuery.paddingOf(context).bottom),
           backgroundColor: const Color(0xFF232323),
         ),
       );
@@ -237,6 +269,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           content:
               Text('关键词画像已重置', style: siftText(size: 13, color: Colors.white)),
           behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(
+              16, 0, 16, 12 + MediaQuery.paddingOf(context).bottom),
           backgroundColor: const Color(0xFF232323),
         ),
       );
@@ -256,286 +290,313 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       backgroundColor: kPaper,
       body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _TopBar(onRefresh: _loading ? null : _load),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 48),
-                children: [
-                  const _Label('内容库'),
-                  const SizedBox(height: 12),
-                  _ContentCard(
-                    doc: _doc,
-                    sourceCount: _sourceCount,
-                    categoryCount: _categoryCount,
-                    loading: _loading,
-                    error: _error,
-                    onRetry: _load,
-                  ),
-                  const SizedBox(height: 32),
-                  const _Label('阅读库'),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _LibraryCard(
-                          icon: Icons.bookmark_border,
-                          label: '收藏',
-                          count: _savedCount,
-                          onTap: () => _openLibrary(0),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _LibraryCard(
-                          icon: Icons.schedule,
-                          label: '稍后再看',
-                          count: _laterCount,
-                          onTap: () => _openLibrary(1),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 32),
-                  const _Label('模型'),
-                  const SizedBox(height: 14),
-                  _ModelCard(
-                    baseUrl: _modelBase,
-                    model: _modelName,
-                    hasKey: _hasModelKey,
-                    onEdit: _editModel,
-                  ),
-                  const SizedBox(height: 32),
-                  const _Label('首页展示'),
-                  const SizedBox(height: 12),
-                  AnimatedBuilder(
-                    animation: settings,
-                    builder: (context, _) => Container(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: kHairline),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'AI 摘要',
-                                  style: siftText(
-                                      size: 13, color: kInk, height: 1.3),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  settings.showModelSummary
-                                      ? '首页优先展示模型改写摘要，并标注 AI 摘要'
-                                      : '首页显示源站摘要，保留原始表述',
-                                  style: siftText(
-                                      size: 11.5,
-                                      color: kTertiary,
-                                      height: 1.45),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Switch(
-                            value: settings.showModelSummary,
-                            onChanged: settings.setShowModelSummary,
-                            activeThumbColor: Colors.white,
-                            activeTrackColor: kInk,
-                            inactiveThumbColor: Colors.white,
-                            inactiveTrackColor: kHairline,
-                          ),
-                        ],
-                      ),
+        child: PageFrame(
+          maxWidth: kFormMaxWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _TopBar(onRefresh: _loading ? null : _load),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 48),
+                  children: [
+                    const _Label('内容库'),
+                    const SizedBox(height: 12),
+                    _ContentCard(
+                      doc: _doc,
+                      sourceCount: _sourceCount,
+                      categoryCount: _categoryCount,
+                      loading: _loading,
+                      error: _error,
+                      onRetry: _load,
                     ),
-                  ),
-                  const SizedBox(height: 32),
-                  const _Label('字号'),
-                  const SizedBox(height: 14),
-                  AnimatedBuilder(
-                    animation: settings,
-                    builder: (context, _) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            for (var i = 0;
-                                i < AppSettings.scaleOptions.length;
-                                i++) ...[
-                              if (i > 0) const SizedBox(width: 10),
-                              Expanded(
-                                child: _ScaleChip(
-                                  label: AppSettings.scaleLabels[i],
-                                  selected: (settings.textScale -
-                                              AppSettings.scaleOptions[i])
-                                          .abs() <
-                                      0.001,
-                                  onTap: () => settings.setTextScale(
-                                      AppSettings.scaleOptions[i]),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Text(
-                            '这一行是预览。字号只影响正文和标题，栏目标签、来源行这些保持不变。',
-                            style: siftText(
-                                size: 16, height: 1.75, color: kSecondary),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  const _Label('打开时先看'),
-                  const SizedBox(height: 14),
-                  AnimatedBuilder(
-                    animation: settings,
-                    builder: (context, _) => Row(
+                    const SizedBox(height: 32),
+                    const _Label('阅读库'),
+                    const SizedBox(height: 12),
+                    Row(
                       children: [
                         Expanded(
-                          child: _ScaleChip(
-                            label: '推荐',
-                            selected: settings.startTab == 0,
-                            onTap: () => settings.setStartTab(0),
+                          child: _LibraryCard(
+                            icon: Icons.bookmark_border,
+                            label: '收藏',
+                            count: _savedCount,
+                            onTap: () => _openLibrary(0),
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: _ScaleChip(
-                            label: '探索',
-                            selected: settings.startTab == 1,
-                            onTap: () => settings.setStartTab(1),
+                          child: _LibraryCard(
+                            icon: Icons.schedule,
+                            label: '稍后再看',
+                            count: _laterCount,
+                            onTap: () => _openLibrary(1),
                           ),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 32),
-                  const _Label('关键词画像'),
-                  const SizedBox(height: 10),
-                  Text(
-                    '本地词库 $_libraryCount 词 · 画像 ${_profile.length} 个词。'
-                    '收藏、稍后再看、读完和快速划过都会调整权重，21 天不用会衰减。',
-                    style: siftText(size: 12, color: kTertiary, height: 1.65),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_profile.isEmpty && _keywords.isEmpty)
-                    Text(
-                      _error == null ? '还没有形成画像，多读几篇就会出来。' : '还没有生成画像。',
-                      style: siftText(size: 13, color: kTertiary, height: 1.6),
-                    )
-                  else
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        if (_profile.isNotEmpty)
-                          for (final keyword in _profile)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: kHairline),
+                    const SizedBox(height: 32),
+                    if (AppInfo.aiSummaryEnabled) ...[
+                      const _Label('模型'),
+                      const SizedBox(height: 14),
+                      _ModelCard(
+                        baseUrl: _modelBase,
+                        model: _modelName,
+                        hasKey: _hasModelKey,
+                        onEdit: _editModel,
+                      ),
+                      const SizedBox(height: 32),
+                      const _Label('首页展示'),
+                      const SizedBox(height: 12),
+                      AnimatedBuilder(
+                        animation: settings,
+                        builder: (context, _) => Container(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: kHairline),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'AI 摘要',
+                                      style: siftText(
+                                          size: 13, color: kInk, height: 1.3),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      settings.showModelSummary
+                                          ? '首页优先展示模型改写摘要，并标注 AI 摘要'
+                                          : '首页显示源站摘要，保留原始表述',
+                                      style: siftText(
+                                          size: 11.5,
+                                          color: kTertiary,
+                                          height: 1.45),
+                                    ),
+                                  ],
+                                ),
                               ),
-                              child: Text(
-                                '${keyword.term}  ${keyword.weight.toStringAsFixed(1)}',
-                                style: siftText(
-                                    size: 12.5, color: kSecondary, height: 1.2),
+                              Switch(
+                                value: settings.showModelSummary,
+                                onChanged: settings.setShowModelSummary,
+                                activeThumbColor: Colors.white,
+                                activeTrackColor: kInk,
+                                inactiveThumbColor: Colors.white,
+                                inactiveTrackColor: kHairline,
                               ),
-                            )
-                        else
-                          for (final keyword in _keywords)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 6),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: kHairline),
-                              ),
-                              child: Text(
-                                '${keyword.term}  ${keyword.weight.toStringAsFixed(2)}',
-                                style: siftText(
-                                    size: 12.5, color: kSecondary, height: 1.2),
-                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 32),
+                    ],
+                    const _Label('字号'),
+                    const SizedBox(height: 14),
+                    AnimatedBuilder(
+                      animation: settings,
+                      builder: (context, _) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              for (var i = 0;
+                                  i < AppSettings.scaleOptions.length;
+                                  i++) ...[
+                                if (i > 0) const SizedBox(width: 10),
+                                Expanded(
+                                  child: _ScaleChip(
+                                    label: AppSettings.scaleLabels[i],
+                                    selected: (settings.textScale -
+                                                AppSettings.scaleOptions[i])
+                                            .abs() <
+                                        0.001,
+                                    onTap: () => settings.setTextScale(
+                                        AppSettings.scaleOptions[i]),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 18),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
                             ),
-                      ],
+                            child: Text(
+                              '这一行是预览。字号只影响正文和标题，栏目标签、来源行这些保持不变。',
+                              style: siftText(
+                                  size: 16, height: 1.75, color: kSecondary),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  const SizedBox(height: 32),
-                  const _Label('缓存'),
-                  const SizedBox(height: 10),
-                  TextButton(
-                    onPressed: _clearCache,
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      foregroundColor: kInk,
-                      alignment: Alignment.centerLeft,
+                    const SizedBox(height: 32),
+                    const _Label('打开时先看'),
+                    const SizedBox(height: 14),
+                    AnimatedBuilder(
+                      animation: settings,
+                      builder: (context, _) => Row(
+                        children: [
+                          Expanded(
+                            child: _ScaleChip(
+                              label: '推荐',
+                              selected: settings.startTab == 0,
+                              onTap: () => settings.setStartTab(0),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _ScaleChip(
+                              label: '探索',
+                              selected: settings.startTab == 1,
+                              onTap: () => settings.setStartTab(1),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    child: const Text('清空本地内容缓存'),
-                  ),
-                  TextButton(
-                    onPressed: _clearProfile,
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      foregroundColor: kTertiary,
-                      alignment: Alignment.centerLeft,
+                    const SizedBox(height: 32),
+                    const _Label('关键词画像'),
+                    const SizedBox(height: 10),
+                    Text(
+                      '本地词库 $_libraryCount 词 · 画像 ${_profile.length} 个词。'
+                      '收藏、稍后再看、读完和快速划过都会调整权重，21 天不用会衰减。',
+                      style: siftText(size: 12, color: kTertiary, height: 1.65),
                     ),
-                    child: const Text('重置关键词画像'),
-                  ),
-                  const SizedBox(height: 18),
-                  const _Label('关于'),
-                  const SizedBox(height: 12),
-                  const _AboutLine('版本', AppInfo.version),
-                  const _AboutLine('内容', '152 个随包源 · 系统语言优先 · 连续流排版'),
-                  const _AboutLine('推荐', '40 条待读 · 一屏 2–4 条 · 触底续抓 12 条'),
-                  _AboutLine('词库', '$_libraryCount 个本地关键词 · 不上传'),
-                  const _AboutLine('模型', '仅接在线 API，不使用本地模型'),
-                  const _AboutLine('字体', '思源黑体 Noto Sans SC · SIL OFL 1.1'),
-                  const SizedBox(height: 10),
-                  TextButton(
-                    onPressed: () => _openUrl(AppInfo.privacyPolicyUrl),
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      foregroundColor: kSecondary,
-                      alignment: Alignment.centerLeft,
+                    const SizedBox(height: 12),
+                    if (_profile.isEmpty && _keywords.isEmpty)
+                      Text(
+                        _error == null ? '还没有形成画像，多读几篇就会出来。' : '还没有生成画像。',
+                        style:
+                            siftText(size: 13, color: kTertiary, height: 1.6),
+                      )
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (_profile.isNotEmpty)
+                            for (final keyword in _profile)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: kHairline),
+                                ),
+                                child: Text(
+                                  '${keyword.term}  ${keyword.weight.toStringAsFixed(1)}',
+                                  style: siftText(
+                                      size: 12.5,
+                                      color: kSecondary,
+                                      height: 1.2),
+                                ),
+                              )
+                          else
+                            for (final keyword in _keywords)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: kHairline),
+                                ),
+                                child: Text(
+                                  '${keyword.term}  ${keyword.weight.toStringAsFixed(2)}',
+                                  style: siftText(
+                                      size: 12.5,
+                                      color: kSecondary,
+                                      height: 1.2),
+                                ),
+                              ),
+                        ],
+                      ),
+                    const SizedBox(height: 32),
+                    const _Label('缓存'),
+                    const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: _clearCache,
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        foregroundColor: kInk,
+                        alignment: Alignment.centerLeft,
+                      ),
+                      child: const Text('清空本地内容缓存'),
                     ),
-                    child: const Text('隐私政策'),
-                  ),
-                  TextButton(
-                    onPressed: () => _openUrl(AppInfo.userAgreementUrl),
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      foregroundColor: kSecondary,
-                      alignment: Alignment.centerLeft,
+                    const SizedBox(height: 4),
+                    Text(
+                      '离线全文 · $_offlineCount 篇 · $_offlineSize',
+                      style:
+                          siftText(size: 12.5, color: kTertiary, height: 1.3),
                     ),
-                    child: const Text('用户协议'),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Sift 只做信息筛选，不判断新闻真假。所有内容都保留来源与原文链接。',
-                    style: siftText(size: 12.5, height: 1.75, color: kTertiary),
-                  ),
-                ],
+                    TextButton(
+                      onPressed: _clearOffline,
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        foregroundColor: kInk,
+                        alignment: Alignment.centerLeft,
+                      ),
+                      child: const Text('清理离线全文'),
+                    ),
+                    TextButton(
+                      onPressed: _clearProfile,
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        foregroundColor: kTertiary,
+                        alignment: Alignment.centerLeft,
+                      ),
+                      child: const Text('重置关键词画像'),
+                    ),
+                    const SizedBox(height: 18),
+                    const _Label('关于'),
+                    const SizedBox(height: 12),
+                    const _AboutLine('版本', AppInfo.version),
+                    const _AboutLine('内容', '152 个随包源 · 系统语言优先 · 连续流排版'),
+                    const _AboutLine('推荐', '40 条待读 · 一屏 2–4 条 · 触底续抓 12 条'),
+                    _AboutLine('词库', '$_libraryCount 个本地关键词 · 不上传'),
+                    const _AboutLine('摘要', '源站原文摘要 · 不使用生成式模型'),
+                    const _AboutLine('字体', '思源黑体 Noto Sans SC · SIL OFL 1.1'),
+                    const SizedBox(height: 10),
+                    TextButton(
+                      onPressed: () => _openUrl(AppInfo.privacyPolicyUrl),
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        foregroundColor: kSecondary,
+                        alignment: Alignment.centerLeft,
+                      ),
+                      child: const Text('隐私政策'),
+                    ),
+                    if (AppInfo.userAgreementUrl.isNotEmpty)
+                      TextButton(
+                        onPressed: () => _openUrl(AppInfo.userAgreementUrl),
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          foregroundColor: kSecondary,
+                          alignment: Alignment.centerLeft,
+                        ),
+                        child: const Text('用户协议'),
+                      ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Sift 只做信息筛选，不判断新闻真假。所有内容都保留来源与原文链接。',
+                      style:
+                          siftText(size: 12.5, height: 1.75, color: kTertiary),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -832,10 +893,16 @@ class _TopBar extends StatelessWidget {
       height: 56,
       child: Row(
         children: [
-          IconButton(
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: kInk),
-            splashRadius: 22,
+          Semantics(
+            button: true,
+            label: '返回',
+            excludeSemantics: true,
+            child: IconButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: kInk),
+              splashRadius: 22,
+              tooltip: '返回',
+            ),
           ),
           Expanded(
             child: Text(

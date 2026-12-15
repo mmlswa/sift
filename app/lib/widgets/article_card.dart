@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../app_info.dart';
 import '../models/digest_item.dart';
 import '../services/article_layout.dart';
 import '../services/feed_layout.dart';
@@ -174,11 +175,13 @@ class _ArticleCardState extends State<ArticleCard> {
     return value.isEmpty ? '综合' : value;
   }
 
-  /// 首页优先展示模型改写后的摘要；关闭设置或模型没有产出时回退源站摘要。
+  /// 首页优先展示模型改写后的摘要；关闭设置、模型没有产出或本版本停用 AI 时回退源站摘要。
   String get _displaySummary {
     final modelSummary = item.summary.trim();
     final rawSummary = item.rawSummary.trim();
-    if (AppSettings.instance.showModelSummary) {
+    if (AppInfo.aiSummaryEnabled &&
+        AppSettings.instance.showModelSummary &&
+        item.aiSummary) {
       return modelSummary.isNotEmpty ? modelSummary : rawSummary;
     }
     return rawSummary.isNotEmpty ? rawSummary : modelSummary;
@@ -186,7 +189,10 @@ class _ArticleCardState extends State<ArticleCard> {
 
   /// 当前展示的是否为模型改写摘要，用于卡片上的“AI 摘要”标识。
   bool get _usingModelSummary =>
-      AppSettings.instance.showModelSummary && item.summary.trim().isNotEmpty;
+      AppInfo.aiSummaryEnabled &&
+      item.aiSummary &&
+      AppSettings.instance.showModelSummary &&
+      item.summary.trim().isNotEmpty;
 
   String get _timeLabel {
     final time = item.publishedAt;
@@ -259,17 +265,21 @@ class _ArticleCardState extends State<ArticleCard> {
     required int maxLines,
     double height = 1.25,
   }) {
-    return Text(
-      item.personalizedTitle.isEmpty ? item.title : item.personalizedTitle,
-      maxLines: maxLines,
-      overflow: TextOverflow.ellipsis,
-      style: siftText(
-        size: size,
-        damp: 0.5,
-        height: height,
-        spacing: size >= 24 ? -0.8 : -0.45,
-        weight: FontWeight.w700,
-        color: kInk,
+    // 标题标成「标题」层级，读屏可以用按标题跳转的方式在信息流里移动。
+    return Semantics(
+      header: true,
+      child: Text(
+        item.personalizedTitle.isEmpty ? item.title : item.personalizedTitle,
+        maxLines: maxLines,
+        overflow: TextOverflow.ellipsis,
+        style: siftText(
+          size: size,
+          damp: 0.5,
+          height: height,
+          spacing: size >= 24 ? -0.8 : -0.45,
+          weight: FontWeight.w700,
+          color: kInk,
+        ),
       ),
     );
   }

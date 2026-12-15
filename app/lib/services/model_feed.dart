@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../app_info.dart';
 import '../models/digest_item.dart';
 import '../models/feed_candidate.dart';
 import '../models/feed_image.dart';
@@ -119,7 +120,9 @@ class ModelFeed {
     void Function(FeedDoc)? onLocalReady,
   }) async {
     final preferredLang = SystemLanguage.preferred();
-    final config = await KeyStore.instance.load();
+    // 送审版本关闭 AI：不读 Key、不做源发现、不调用任何大模型接口。
+    final config =
+        AppInfo.aiSummaryEnabled ? await KeyStore.instance.load() : null;
     final store = SourceStore();
     final sources = await store.load();
     await KeywordLibrary.instance.load();
@@ -1152,6 +1155,9 @@ recommend 8 条候选池：优先贴合上面的关注方向，同时保留信�
         imageHeight: c.imageHeight,
         rawSummary: c.summary,
         sourceName: c.source,
+        // 只有模型真正改写过才打「AI 摘要」标识；本地池与源站摘要保持原文。
+        aiSummary: item.summary.trim().isNotEmpty &&
+            item.summary.trim() != c.summary.trim(),
         keywords: item.keywords,
         layout: c.image.isEmpty ? 'compact' : 'full',
         publishedAt: c.publishedAt,
