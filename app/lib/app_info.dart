@@ -2,8 +2,8 @@
 class AppInfo {
   AppInfo._();
 
-  static const String version = '0.8.7';
-  static const int buildNumber = 27;
+  static const String version = '0.8.8';
+  static const int buildNumber = 28;
 
   /// 应用市场显示名。华为审核要求名称具备识别性，
   /// 纯英文单词「Sift」被判为通用词，因此在品牌后加限定词。

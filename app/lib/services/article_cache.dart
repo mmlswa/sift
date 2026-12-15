@@ -9,15 +9,28 @@ import 'article_reader.dart';
 
 /// 一篇离线正文。
 class _Entry {
-  const _Entry(this.paragraphs, this.savedAt);
+  _Entry(this.paragraphs, this.savedAt, {int? bytes})
+      : bytes = bytes ?? _byteLength(paragraphs);
 
   final List<String> paragraphs;
   final DateTime savedAt;
 
+  /// 落盘后的实际字节数（UTF-8）。中文一个字三字节，按字符数算会把
+  /// 3 MB 的上限定成 9 MB，设置页显示的体积也只有真实值的三分之一。
+  final int bytes;
+
   int get chars =>
       paragraphs.fold(0, (sum, paragraph) => sum + paragraph.length);
 
-  _Entry touch() => _Entry(paragraphs, DateTime.now());
+  static int _byteLength(List<String> paragraphs) {
+    var total = 0;
+    for (final paragraph in paragraphs) {
+      total += utf8.encode(paragraph).length;
+    }
+    return total;
+  }
+
+  _Entry touch() => _Entry(paragraphs, DateTime.now(), bytes: bytes);
 
   Map<String, dynamic> toJson() => {
         'saved_at': savedAt.toIso8601String(),
@@ -54,7 +67,7 @@ class ArticleCache {
   int get bytes {
     var total = 0;
     for (final entry in _entries.values) {
-      total += entry.chars;
+      total += entry.bytes;
     }
     return total;
   }
@@ -152,7 +165,16 @@ class ArticleCache {
       return;
     }
     final fetched = await ArticleReader.instance.fetch(item.canonicalUrl);
-    final merged = _clean([...builtIn, ...fetched]);
+    // 抓回来的段落里常有一段就是源站摘要，已经作为开头存了，去掉免得读两遍。
+    final lead = builtIn.join(' ');
+    final merged = _clean([
+      ...builtIn,
+      ...fetched.where((paragraph) {
+        final head =
+            paragraph.length > 24 ? paragraph.substring(0, 24) : paragraph;
+        return !lead.contains(head);
+      }),
+    ]);
     if (_chars(merged) >= _minChars) {
       await write(item.articleId, merged);
     }

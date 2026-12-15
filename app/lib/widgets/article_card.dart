@@ -532,6 +532,9 @@ class _StateMark extends StatelessWidget {
   }
 }
 
+/// 配图占位：比纸白略深一点的灰，加载中/失败时不会显得整块空白。
+const _kLoadingBlock = Color(0xFFF0F0F2);
+
 /// 配图：本地演示用 asset，线上内容用缓存网络图。
 ///
 /// 普通图用 `contain` 完整显示，背后铺同一张图的模糊放大版；
@@ -555,7 +558,9 @@ class _Cover extends StatelessWidget {
 
   Widget _placeholder() => Container(
         width: width,
-        color: kPaper,
+        // 和纸白背景区分开一点：图片没回来时是「一块待加载的位置」，
+        // 而不是一片看起来像排版断掉的白。
+        color: _kLoadingBlock,
       );
 
   void _notifyError() {
@@ -590,7 +595,7 @@ class _Cover extends StatelessWidget {
     final provider = _provider;
     if (compact) {
       return ColoredBox(
-        color: kPaper,
+        color: _kLoadingBlock,
         child: _image(provider, BoxFit.contain, fill: true),
       );
     }
@@ -598,6 +603,8 @@ class _Cover extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
+        // 铺一层底色：图片解码前 blur 层是透明的，没有底色会露出纯白。
+        const ColoredBox(color: _kLoadingBlock),
         ImageFiltered(
           imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: Image(
@@ -607,7 +614,7 @@ class _Cover extends StatelessWidget {
             colorBlendMode: BlendMode.darken,
             errorBuilder: (_, __, ___) {
               _notifyError();
-              return const ColoredBox(color: kPaper);
+              return const SizedBox.shrink();
             },
           ),
         ),

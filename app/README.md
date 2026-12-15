@@ -16,12 +16,12 @@
   <a href="https://flutter.dev"><img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white&style=flat-square"></a>
   <a href="https://developer.android.com"><img alt="Android" src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white&style=flat-square"></a>
   <img alt="HarmonyOS" src="https://img.shields.io/badge/HarmonyOS-Flutter--OH%203.44-5F6F57?style=flat-square">
-  <a href="RELEASE-0.8.7.md"><img alt="Version" src="https://img.shields.io/badge/version-0.8.7-5F6F57?style=flat-square"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-95%20passed-5F6F57?style=flat-square">
+  <a href="RELEASE-0.8.8.md"><img alt="Version" src="https://img.shields.io/badge/version-0.8.8-5F6F57?style=flat-square"></a>
+  <img alt="Tests" src="https://img.shields.io/badge/tests-103%20passed-5F6F57?style=flat-square">
 </p>
 
 <p align="center">
-  <a href="RELEASE-0.8.7.md">0.8.7 更新</a> ·
+  <a href="RELEASE-0.8.8.md">0.8.8 更新</a> ·
   <a href="docs/ohos-plugin-audit.md">鸿蒙插件审计</a> ·
   <a href="docs/ohos-runtime-verification.md">鸿蒙运行验证</a> ·
   <a href="RELEASE-0.8.6.md">0.8.6 提审记录</a>

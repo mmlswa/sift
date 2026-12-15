@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'language.dart';
 import 'source_health.dart';
 import 'source_selector.dart';
+import 'text_decode.dart';
 
 /// 一个内容源。category 用于推送时的领域配额，lang 用于中英文混排。
 class SourceEntry {
@@ -306,8 +307,11 @@ class SourceStore {
         headers: {'User-Agent': 'Sift/0.7.2 (feed validator)'},
       ).timeout(const Duration(seconds: 8));
       if (response.statusCode != 200) return false;
-      return response.body.contains('<item>') ||
-          response.body.contains('<entry>');
+      final text = TextDecode.fromBytes(
+        response.bodyBytes,
+        contentType: response.headers['content-type'],
+      );
+      return text.contains('<item>') || text.contains('<entry>');
     } catch (_) {
       return false;
     }

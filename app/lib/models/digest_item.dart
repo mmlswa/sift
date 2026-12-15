@@ -1,5 +1,27 @@
 import '../services/typography.dart';
 
+/// 源站常用「点这里看原文」当摘要，直接显示会像一条坏掉的链接。
+final _placeholderSummary = RegExp(
+  r'^(点击|点此|阅读|查看|继续|打开|详见)?\s*(查看|阅读|阅读全文|查看全文|查看原文|详情|原文)?\s*(全文|原文|详情|更多)?\s*[>》»…\.]*$',
+);
+
+/// 摘要清洗：去掉残留标签和导航类占位文案，其余原样保留。
+String cleanSummary(String raw) {
+  final text = raw
+      .replaceAll(RegExp(r'<[^>]+>'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (text.isEmpty) return '';
+  if (text.length <= 12 && _placeholderSummary.hasMatch(text)) return '';
+  final lower = text.toLowerCase();
+  if (lower == 'read more' ||
+      lower == 'continue reading' ||
+      lower == 'read more…') {
+    return '';
+  }
+  return text;
+}
+
 /// 一条个性化信息流内容，字段与后端 DigestOut 对齐。
 ///
 /// 后端已完成排版：`layout` 决定整屏还是紧凑，`pages` 决定哪几条合在一屏。
@@ -120,9 +142,10 @@ class DigestItem {
 
   factory DigestItem.fromJson(Map<String, dynamic> json) => DigestItem(
         articleId: json['article_id'] as String,
-        personalizedTitle: fixApostrophes(
-            (json['personalized_title'] ?? '') as String),
-        summary: fixApostrophes((json['summary'] ?? '') as String),
+        personalizedTitle:
+            fixApostrophes((json['personalized_title'] ?? '') as String),
+        summary:
+            cleanSummary(fixApostrophes((json['summary'] ?? '') as String)),
         recommendationReason: (json['recommendation_reason'] ?? '') as String,
         relevanceScore: (json['relevance_score'] as num?)?.toDouble() ?? 0,
         reliabilityLevel: (json['reliability_level'] ?? 'pending') as String,
@@ -132,7 +155,8 @@ class DigestItem {
         imageUrl: (json['image_url'] ?? '') as String,
         imageWidth: (json['image_width'] as num?)?.toInt() ?? 0,
         imageHeight: (json['image_height'] as num?)?.toInt() ?? 0,
-        rawSummary: fixApostrophes((json['raw_summary'] ?? '') as String),
+        rawSummary:
+            cleanSummary(fixApostrophes((json['raw_summary'] ?? '') as String)),
         sourceName: (json['source_name'] ?? '') as String,
         aiSummary: (json['ai_summary'] as bool?) ?? false,
         evidenceLinks: ((json['evidence_links'] as List?) ?? const [])
@@ -157,7 +181,8 @@ class DigestItem {
         articleId: (json['id'] ?? '') as String,
         personalizedTitle: fixApostrophes((json['title'] ?? '') as String),
         title: fixApostrophes((json['title'] ?? '') as String),
-        summary: fixApostrophes((json['summary'] ?? '') as String),
+        summary:
+            cleanSummary(fixApostrophes((json['summary'] ?? '') as String)),
         recommendationReason: '',
         relevanceScore: 1,
         reliabilityLevel: 'pending',

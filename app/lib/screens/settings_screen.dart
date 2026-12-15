@@ -534,19 +534,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: const Text('清空本地内容缓存'),
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      '离线全文 · $_offlineCount 篇 · $_offlineSize',
-                      style:
-                          siftText(size: 12.5, color: kTertiary, height: 1.3),
-                    ),
-                    TextButton(
-                      onPressed: _clearOffline,
-                      style: TextButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        foregroundColor: kInk,
-                        alignment: Alignment.centerLeft,
-                      ),
-                      child: const Text('清理离线全文'),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '离线全文 · $_offlineCount 篇 · $_offlineSize',
+                            style: siftText(
+                                size: 12.5, color: kTertiary, height: 1.3),
+                          ),
+                        ),
+                        Semantics(
+                          button: true,
+                          label: '清理离线全文',
+                          excludeSemantics: true,
+                          child: TextButton(
+                            onPressed:
+                                _offlineCount == 0 ? null : _clearOffline,
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              foregroundColor: kInk,
+                            ),
+                            child: const Text('清理'),
+                          ),
+                        ),
+                      ],
                     ),
                     TextButton(
                       onPressed: _clearProfile,

@@ -21,6 +21,7 @@ import 'profile_store.dart';
 import 'ranker.dart';
 import 'source_health.dart';
 import 'sources.dart';
+import 'text_decode.dart';
 import 'title_analyzer.dart';
 
 /// 本地内容库：不依赖任何自建服务。
@@ -543,8 +544,12 @@ class ModelFeed {
         await SourceHealthStore.instance.record(source.url, ok: false);
         return const [];
       }
-      final items =
-          _parseRss(response.body, source).take(_perSourceItems).toList();
+      // 按源站声明的编码解码：GBK/GB2312 的源直接读 body 会整篇乱码。
+      final text = TextDecode.fromBytes(
+        response.bodyBytes,
+        contentType: response.headers['content-type'],
+      );
+      final items = _parseRss(text, source).take(_perSourceItems).toList();
       await SourceHealthStore.instance.record(
         source.url,
         ok: true,

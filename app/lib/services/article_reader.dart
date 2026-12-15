@@ -1,6 +1,6 @@
-import 'dart:convert';
-
 import 'package:http/http.dart' as http;
+
+import 'text_decode.dart';
 
 /// 站内阅读的轻量正文抽取。
 ///
@@ -42,18 +42,11 @@ class ArticleReader {
   }
 
   String _decode(http.Response response) {
-    final bytes = response.bodyBytes;
-    final head = latin1
-        .decode(bytes.take(2048).toList(), allowInvalid: true)
-        .toLowerCase();
-    final charset =
-        RegExp(r'''charset\s*=\s*["']?([\w-]+)''').firstMatch(head)?.group(1);
-    // GBK 页面没有内置解码器，按 UTF-8 容错处理；乱码时直接回退摘要。
-    if (charset != null &&
-        (charset.contains('gbk') || charset.contains('gb2312'))) {
-      return utf8.decode(bytes, allowMalformed: true);
-    }
-    return utf8.decode(bytes, allowMalformed: true);
+    // 正文页的编码同样按 Content-Type / XML 声明判断，GBK 站点不再乱码。
+    return TextDecode.fromBytes(
+      response.bodyBytes,
+      contentType: response.headers['content-type'],
+    );
   }
 
   List<String> _extract(String html) {

@@ -46,7 +46,8 @@ class _ReadingScreenState extends State<ReadingScreen> {
   DigestItem get item => widget.item;
 
   int get _readingMinutes {
-    final length = item.body.join(' ').length;
+    // 用屏幕上真正显示的那份正文估时：只按内置摘要算，长文会一直写「约 1 分钟」。
+    final length = _visibleBody().join(' ').length;
     return (length / 380).ceil().clamp(1, 30);
   }
 
@@ -61,7 +62,8 @@ class _ReadingScreenState extends State<ReadingScreen> {
         _later = LibraryStore.instance.isLater(item.articleId);
       });
     });
-    if (_needsFullText) _restoreBody();
+    // 有离线副本就先读副本：内置正文只有摘要的文章，联网后也能直接续上。
+    _restoreBody();
   }
 
   /// 先看离线缓存，再看要不要联网补全文。
@@ -72,17 +74,20 @@ class _ReadingScreenState extends State<ReadingScreen> {
     final cached = await ArticleCache.instance.read(item.articleId);
     if (!mounted) return;
     if (cached != null && cached.isNotEmpty) {
-      setState(() {
-        _fullBody = cached;
-        _fromCache = true;
-        _fullTried = true;
-      });
+      // 缓存不一定比内置正文长（源站后来补过正文时），只在不吃亏时替换。
+      final cachedLength = cached.join().length;
+      final builtInLength = _bodyWithoutLead().join().length;
+      if (cachedLength >= builtInLength) {
+        setState(() {
+          _fullBody = cached;
+          _fromCache = true;
+          _fullTried = true;
+        });
+      }
       return;
     }
     if (_needsFullText) {
       await _loadFullText();
-    } else {
-      await ArticleCache.instance.write(item.articleId, _bodyWithoutLead());
     }
   }
 
@@ -181,11 +186,11 @@ class _ReadingScreenState extends State<ReadingScreen> {
                       ? '阅读'
                       : item.category.toUpperCase()),
               // 阅读进度只做一条很轻的线，不抢正文的注意力。
-              // 进度条自带语义值，这里换成中文并补充百分比，读屏能直接念出来。
+              // 读屏顺序是「标签 → 数值」，所以百分比直接写进标签，
+              // 否则 TalkBack 会先念「0%」再念「阅读进度」。
               Semantics(
                 container: true,
-                label: '阅读进度',
-                value: '${(_progress * 100).round()}%',
+                label: '阅读进度 ${(_progress * 100).round()}%',
                 child: ExcludeSemantics(
                   child: SizedBox(
                     height: 2,
