@@ -10,18 +10,16 @@
 </p>
 
 <p align="center">
-  <a href="README.md">简体中文</a> · <b>English</b>
+  <a href="README.md">简体中文</a>
 </p>
 
-Sift is a Flutter RSS reader for Android. It fetches from 152 bundled public feeds, prefers feeds in your device language, and does headline analysis and de-duplication locally to lay out roughly 40 recommendations plus 16 explorations. The model only picks 8 + 6 seeds to rewrite; the final layout is still decided by the on-device ranker. As you approach the end of the queue, another small batch is fetched and appended.
+Sift is an RSS reader for Android, written in Flutter. It ships with 152 public feeds, prefers the ones matching your device language, and does most of the work on the phone: headline analysis, dedupe, a first pass of about 40 recommendations plus 16 explorations. The model only picks 8 + 6 of those to rewrite. The final order still comes from the local ranker. Slide near the bottom and it quietly pulls another small batch.
 
-No account, no cloud content library. Feeds, profile, saved items and reading history all stay on the phone.
+No account, no cloud library. Feeds, profile, saved items and reading history stay on the phone.
 
 ## Install
 
-Grab the latest signed APK from [Releases](https://github.com/mmlswa/sift/releases/latest). Android 7.0 (API 24) or newer.
-
-No key is baked into the app: on first launch you can point it at any OpenAI-compatible endpoint, or build it yourself with `--dart-define` (see below).
+Signed APK is in [Releases](https://github.com/mmlswa/sift/releases/latest). Android 7.0 (API 24) and up. If you'd rather build it yourself, the commands are further down.
 
 ## Screens
 
@@ -39,36 +37,36 @@ No key is baked into the app: on first launch you can point it at any OpenAI-com
 
 ## Why
 
-RSS isn't dead — most readers just turn "unread" into another job. Sift tries to have something readable ready the moment you open it: about 40 cards up front, more appended when you reach the bottom, so you never hit a dead end.
+RSS isn't dead. Most readers just turn "unread" into another job. Sift tries to have something to read the moment you open it: about 40 cards up front, more when you reach the bottom, and no "you're all caught up" dead end.
 
-Signals come from saving, read-later, finishing, and quickly swiping past. Exploration slots cover areas your profile hasn't reached yet, so the feed doesn't narrow over time. Swipe left or right to save or defer; those actions reshape the next ranking.
+Signals come from saving, read-later, finishing an article, and swiping past one quickly. Exploration slots cover areas your profile hasn't touched, so the feed doesn't narrow onto the same three topics. Swipe sideways to save or defer; those actions shape the next ranking.
 
-## Design choices
+## How it works
 
-**Feed selection follows the system language.** `Platform.localeName` decides whether Chinese or English feeds dominate: about 68% of each batch, with a soft quota of roughly 75% in the final layout. Other languages fill the gap when the system-language pool runs short — no padding with duplicates, no filtering down to an empty feed.
+**Feeds follow the system language.** `Platform.localeName` decides whether Chinese or English sources dominate: about 68% of each batch, with a soft quota around 75% in the final layout. When system-language sources run short, other languages fill in. No padding with duplicates, no filtering down to an empty feed.
 
-**40 locally first, then let the model pick seeds.** The first pass ranks 40 recommendations + 16 explorations on device so the feed is instantly populated. The model only picks 8 + 6 of the 64 candidates to rewrite; the final 40 still come from merging model picks with the local pool. If the model call fails, the local pool remains readable.
+**Forty locally, then the model picks seeds.** The first pass ranks 40 recommendations and 16 explorations on device, so the feed is full immediately. The model only chooses 8 + 6 out of 64 candidates to rewrite. The final 40 come from merging those picks with the local pool, and if the model call fails the pool is still readable.
 
-**Tail fetching doesn't interrupt the current page.** When fewer than ~8 pages remain, the next batch of feeds is fetched in the background, producing 12 recommendations + 6 explorations, de-duplicated by `articleId` and appended to the tail. Refills never overwrite the first-round cache, and repeated collisions or failures trigger a 20-second cooldown.
+**Refills don't interrupt the page.** With fewer than ~8 pages left, the next batch of feeds is fetched in the background, producing 12 recommendations and 6 explorations, deduped by `articleId` and appended to the tail. A refill never overwrites the first-round cache, and repeated collisions or failures trigger a 20-second cooldown so it stops hitting the model on every swipe.
 
-**Images decide the layout; about 30% of pages hold two cards.** Normal images get height from their aspect ratio, low-resolution ones shrink to a side thumbnail, and extreme panoramas show only their top half. Two-card pages put the image on the side so text leads. The two-card budget goes to the emptiest short text pages — long articles, unusual panoramas, and unreadable items are never squeezed in. Text-only content gets its own centered full-page layout.
+**Images decide the layout.** About 30% of pages hold two cards. Normal images get their height from the aspect ratio, low-resolution ones shrink to a side thumbnail, and extreme panoramas show only their top half. Two-card pages put the image on the side so text leads. The two-card budget goes to the emptiest short text pages; long articles and unreadable items never get squeezed in. Text-only content has its own centered full-page layout.
 
-**Images are not cropped.** Normal images use `BoxFit.contain` with the same image blurred behind as fill; only extreme panoramas show their top half on the card, and the reading view still shows them whole. A failed load falls back to the text card.
+**Nothing is cropped.** Normal images use `BoxFit.contain`, with the same image blurred behind as fill. Only extreme panoramas get cut on the card; the reading view still shows them whole. If an image fails to load, the card falls back to text.
 
-**The home summary is switchable.** Settings can prefer the model's two-sentence rewrite, or turn it off and fall back to the feed's own summary. When the model is unavailable it degrades automatically.
+**The home summary is switchable.** Settings can prefer the model's two-sentence rewrite, or turn it off and use the feed's own summary. When the model is unavailable it degrades on its own.
 
-## How content flows
+## Flow
 
 ```mermaid
 flowchart TD
     A["152 bundled feeds"] --> B["Rotating fetch<br/>32 feeds per round · system language first"]
-    B --> C["Headline analysis · de-duplication"]
+    B --> C["Headline analysis · dedupe"]
     C --> P["Candidate pool<br/>model 64 / local 64"]
     P --> D["Local first pass<br/>40 recommendations + 16 explorations"]
     P --> F["Model picks 8 + 6 seeds"]
     F --> G["Headline · summary rewrite"]
     G --> H["Merge and rank with local pool"]
-    H --> I["Replace the current layout in background"]
+    H --> I["Swap the current layout in background"]
     D --> I["Card queue"]
     I --> J["Fewer than 8 pages left"]
     J --> K["Fetch 12 + 6 more"]
@@ -79,26 +77,26 @@ flowchart TD
     class F,G,H model;
 ```
 
-A refresh has two halves. The first half runs entirely on device and decides what you see first; only the second half calls the model, which participates in candidate filtering and summary rewriting. Original links always come from the RSS feeds.
+A refresh has two halves. The first runs entirely on device and decides what you see first. Only the second calls the model, which filters candidates and rewrites summaries. Original links always come from the RSS.
 
 ## Features
 
-- **152 bundled feeds** across 20 categories, Chinese and international; 32 fetched per round, 4-second timeout per feed.
-- **System language first**: ~68% of each batch, ~75% soft quota in recommendations, backfilled by other languages.
-- **40 + 16 read queue**: first pass ranks 40 recommendations + 16 explorations locally; an incomplete 0.7.6 cache is regenerated.
-- **Tail fetching**: when fewer than ~8 pages remain, 12 + 6 items are appended after de-duplication, without jumping the current page.
-- **Coverage before ranking**: every domain and every fetched source keeps a representative before scores fill the rest, so small domains aren't cut before the model sees them.
-- **In-app reading**: full text when it can be fetched, summary plus original link when it can't.
-- **Save / read later**: swipe or tap, stored on device.
-- **Switchable home summary**: model rewrite or the feed's own, with automatic fallback.
-- **Adaptive images**: aspect ratio, clarity and cards-per-page choose large, side or partial layouts.
-- **Reading profile**: saving, read-later, finishing and fast swiping all update it; weights decay over a 21-day half-life.
-- **Replaceable model**: DeepSeek by default, any OpenAI-compatible endpoint accepted.
-- **Cache first**: local data on launch, no repeat model call within 5 minutes.
+- 152 bundled feeds across 20 categories, Chinese and international. 32 fetched per round, 4-second timeout per feed.
+- System language first: about 68% of each batch, 75% soft quota in recommendations, backfilled by other languages.
+- 40 + 16 read queue: 40 recommendations and 16 explorations ranked locally; an incomplete 0.7.6 cache gets regenerated.
+- Tail fetching: under ~8 pages left, 12 + 6 items are appended after dedupe, without jumping the current page.
+- Coverage before ranking: every domain and every fetched source keeps a representative before scores fill in the rest, so small domains aren't cut before the model sees them.
+- In-app reading: full text when it can be fetched, summary plus original link when it can't.
+- Save and read-later: swipe or tap, stored on device.
+- Switchable home summary: model rewrite or the feed's own, with automatic fallback.
+- Adaptive images: aspect ratio, clarity and cards-per-page pick large, side or partial layouts.
+- Reading profile: saving, read-later, finishing and fast swiping all feed it; weights decay over a 21-day half-life.
+- Replaceable model: DeepSeek by default, any OpenAI-compatible endpoint accepted.
+- Cache first: local data on launch, no repeat model call within 5 minutes.
 
 ## Build
 
-Requires Flutter 3.x, Dart 3.3+ and the Android SDK. minSdk 24, targetSdk 36.
+Flutter 3.x, Dart 3.3+ and the Android SDK. minSdk 24, targetSdk 36.
 
 ```bash
 cd app
@@ -107,7 +105,7 @@ flutter test
 flutter run
 ```
 
-Release packaging injects model config through environment variables (Windows / PowerShell script in `app/tools/`):
+Release builds read the model config from environment variables; there's a PowerShell script in `app/tools/` that wraps this:
 
 ```bash
 flutter build apk \
@@ -116,24 +114,26 @@ flutter build apk \
   --dart-define=SIFT_MODEL=deepseek-flash
 ```
 
-Without a key the app opens its first-run configuration page. The distributed build compiles endpoint, model and key in via `--dart-define`; the key is also stored in secure storage and never committed. 72 Flutter tests cover the source catalog, headline analysis, de-duplication, candidate coverage, system-language feed selection and ranking, pagination, image sizing/extraction, card layout and reading-page fallback.
+Without a key the app opens its first-run setup page. The distributed build compiles endpoint, model and key in through `--dart-define`; the key also goes into secure storage and never into the repo.
+
+There are 72 Flutter tests: source catalog, headline analysis, dedupe, candidate coverage, system-language selection and ranking, pagination, image sizing and extraction, card layout, reading-page fallback.
 
 ## Boundaries
 
-- Sift filters and rewrites; it does not judge whether news is true. Every item keeps its source and original link.
-- Of the first 40 cards, only 8 recommendations + 6 explorations come from model candidates; the rest are ranked from the local pool. Covers are filled for the first 18 items only; later items may keep the feed image or none.
-- The system language comes from the device locale, not an in-app switch; on an `en-US` simulator English feeds come first by design.
-- Model costs are billed by your model provider.
-- Images and text belong to their original sites; the app only displays them for reading.
+- Sift filters and rewrites. It doesn't judge whether a story is true, and every item keeps its source and original link.
+- Of the first 40 cards, only 8 recommendations and 6 explorations come from model candidates; the rest are ranked from the local pool. Covers are filled for the first 18 items only; later ones may keep the feed image or have none.
+- System language comes from the device locale, not an in-app switch. On an `en-US` simulator English feeds come first, by design.
+- Model costs are yours, billed by your provider.
+- Images and text belong to their original sites. The app only displays them for reading.
 - Android only for now. No cloud sync, no multi-device.
 
 ## Version
 
-Current: `0.7.7`, adding system-language feed priority, the 40 + 16 read queue and tail fetching, while keeping adaptive images, ~30% two-card pages and narrow-screen / large-font support from 0.7.6. Details in [RELEASE-0.7.7.md](app/RELEASE-0.7.7.md).
+`0.7.7`. This one adds system-language feed priority, the 40 + 16 read queue and tail fetching, while keeping adaptive images, ~30% two-card pages and narrow-screen / large-font support from 0.7.6. Details in [RELEASE-0.7.7.md](app/RELEASE-0.7.7.md).
 
 ## Contributing
 
-Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and [ROADMAP.md](ROADMAP.md). New to the codebase? Start from a `good first issue`.
+Open an issue, or send a PR. [CONTRIBUTING.md](CONTRIBUTING.md) has the details, [ROADMAP.md](ROADMAP.md) shows what I'm likely to touch next. New here? Start with a `good first issue`.
 
 ## Credits
 

@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <b>简体中文</b> · <a href="README.en.md">English</a>
+  <a href="README.en.md">English</a>
 </p>
 
 <p align="center">
@@ -26,7 +26,7 @@ Sift 是一个 Flutter 写的 Android RSS 阅读器。它从随包的 152 个公
 
 ## 下载
 
-签名 APK 见 [Releases](https://github.com/mmlswa/sift/releases/latest)，支持 Android 7.0（API 24）及以上；也可以自己构建（见「构建与运行」）。
+APK 在 [Releases](https://github.com/mmlswa/sift/releases/latest)，Android 7.0（API 24）以上能装。想自己编也行，命令在下面。
 
 ## 界面
 
@@ -143,11 +143,11 @@ $env:SIFT_MODEL = "deepseek-flash"
 
 ## 参与贡献
 
-欢迎 issue 和 PR。动手前先看 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [ROADMAP.md](ROADMAP.md)；第一次参与建议从标着 `good first issue` 的条目开始。每个 PR 都会自动跑 `flutter analyze` 和 `flutter test`。
+有想法直接开 issue，改完提 PR 也欢迎。动手前扫一眼 [CONTRIBUTING.md](CONTRIBUTING.md)，CI 会跑 analyze 和测试。
 
 ## 许可
 
-[MIT](LICENSE)。图片与正文版权归原站，本项目只做阅读展示。
+MIT。文章和图片的版权还是各源站的，这里只是拿来读。
 
 ## 关于
 

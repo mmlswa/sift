@@ -1,35 +1,35 @@
-name: 功能建议
-description: 想加的功能、想改的交互、想扩的源
+name: 想法 / 建议
+description: 想加的功能、想改的交互、想补的源
 labels: ["enhancement"]
 title: "[Feature] "
 body:
   - type: textarea
     id: problem
     attributes:
-      label: 想解决什么问题
-      description: 先说场景，再说方案。例如「中文源太少，科技类只有三个」
+      label: 现在哪儿不顺手
+      description: 先说场景，比如「中文科技源就三个，翻两下就没了」
     validations:
       required: true
 
   - type: textarea
     id: proposal
     attributes:
-      label: 你设想的做法
-      description: 如果已经想好大概怎么改，写在这里；没想好也可以只写前半部分
+      label: 你打算怎么改
+      description: 想好了就写，没想好只写上面那段也行
     validations:
       required: true
 
   - type: dropdown
     id: area
     attributes:
-      label: 涉及哪一块
+      label: 大概涉及
       options:
-        - 源目录与分类
-        - 排序与待读队列
-        - 卡片与图片版式
+        - 源目录和分类
+        - 排序和队列
+        - 卡片和图片
         - 阅读页
-        - 设置与模型
-        - 平台与打包（iOS / F-Droid 等）
+        - 设置和模型
+        - 平台和打包（iOS / F-Droid）
         - 其他
     validations:
       required: true
@@ -37,18 +37,18 @@ body:
   - type: dropdown
     id: pr
     attributes:
-      label: 你愿意自己提交 PR 吗
+      label: 愿意自己写吗
       options:
-        - 愿意，我可以试着实现
-        - 愿意，但需要有人指路
-        - 只是提建议，暂时没时间
+        - 愿意，可以试试
+        - 愿意，但需要有人带
+        - 先提个想法，暂时没空
     validations:
       required: true
 
   - type: checkboxes
     id: checks
     attributes:
-      label: 提交前确认
+      label: 提交前
       options:
-        - label: 我看过 README 的设计取舍和 ROADMAP，没有重复提议
+        - label: 看过 README 和 ROADMAP，没重复
           required: true

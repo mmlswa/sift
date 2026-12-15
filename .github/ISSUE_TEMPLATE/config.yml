@@ -2,7 +2,7 @@ blank_issues_enabled: false
 contact_links:
   - name: 先看 README
     url: https://github.com/mmlswa/sift#readme
-    about: 设计取舍、40 + 16 待读队列、图片版式规则和已知边界都写在这里。
-  - name: 看路线图
+    about: 设计取舍、40 + 16 队列、图片规则和已知边界都在里面。
+  - name: 路线图
     url: https://github.com/mmlswa/sift/blob/main/ROADMAP.md
-    about: 正在做的方向和待讨论的长期项，避免重复提议。
+    about: 我最近想做什么，免得提重。
