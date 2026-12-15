@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 公开包只允许 HTTPS。HTTP 源已在 source_catalog.json 中升级或移除。 -->
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
